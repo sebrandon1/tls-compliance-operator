@@ -65,6 +65,7 @@ Spec:
 Status:
   Compliance Status:  Compliant
   Overall Cipher Grade:  B
+  Overall Key Strength:  Strong
   Quantum Ready:         true
   Tls Versions:
     tls10:  true

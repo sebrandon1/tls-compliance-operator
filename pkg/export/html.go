@@ -60,7 +60,7 @@ th { background: #f0f0f0; }
 </div>
 <table>
 <thead><tr>
-<th>Host</th><th>Port</th><th>Source</th><th>Compliance</th><th>Grade</th><th>FS</th>
+<th>Host</th><th>Port</th><th>Source</th><th>Compliance</th><th>Grade</th><th>KeyStrength</th><th>FS</th>
 <th>TLS1.3</th><th>TLS1.2</th><th>TLS1.0</th><th>PQC</th><th>MLKEM</th><th>Trust</th><th>ServerPrefersOwnCiphers</th><th>CertExpiry</th><th>Age</th>
 </tr></thead>
 <tbody>
@@ -69,6 +69,7 @@ th { background: #f0f0f0; }
 <td>{{.Host}}</td><td>{{.Port}}</td><td>{{.Source}}</td>
 <td><span class="pill {{.ComplianceClass}}">{{.Compliance}}</span></td>
 <td><span class="pill {{.GradeClass}}">{{.Grade}}</span></td>
+<td><span class="pill {{.KeyStrengthClass}}">{{.KeyStrength}}</span></td>
 <td>{{.FS}}</td><td>{{.TLS13}}</td><td>{{.TLS12}}</td><td>{{.TLS10}}</td>
 <td>{{.PQC}}</td><td>{{.MLKEM}}</td><td>{{.Trust}}</td><td>{{.ServerPrefersOwnCiphers}}</td><td>{{.CertExpiry}}</td><td>{{.Age}}</td>
 </tr>
@@ -98,6 +99,8 @@ type htmlReportRow struct {
 	ComplianceClass         string
 	Grade                   string
 	GradeClass              string
+	KeyStrength             string
+	KeyStrengthClass        string
 	FS                      string
 	TLS13                   string
 	TLS12                   string
@@ -152,6 +155,8 @@ func reportToHTMLRow(r *securityv1alpha1.TLSComplianceReport, now time.Time) htm
 		ComplianceClass:         complianceHTMLClass(r.Status.ComplianceStatus),
 		Grade:                   grade,
 		GradeClass:              gradeHTMLClass(grade),
+		KeyStrength:             r.Status.OverallKeyStrength,
+		KeyStrengthClass:        keyStrengthHTMLClass(r.Status.OverallKeyStrength),
 		FS:                      strconv.FormatBool(r.Status.ForwardSecrecy),
 		TLS13:                   strconv.FormatBool(r.Status.TLSVersions.TLS13),
 		TLS12:                   strconv.FormatBool(r.Status.TLSVersions.TLS12),
@@ -185,6 +190,17 @@ func gradeHTMLClass(grade string) string {
 	case "C":
 		return "warn"
 	case "D", "F":
+		return "bad"
+	default:
+		return "info"
+	}
+}
+
+func keyStrengthHTMLClass(strength string) string {
+	switch strength {
+	case "Strong", "Acceptable":
+		return "ok"
+	case "Weak":
 		return "bad"
 	default:
 		return "info"

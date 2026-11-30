@@ -63,6 +63,10 @@ spec:
     - jsonPath: .status.pqcReadiness
       name: PQC
       type: string
+    - jsonPath: .status.overallKeyStrength
+      name: KEY
+      priority: 1
+      type: string
     - jsonPath: .status.listenAddresses[0]
       name: Listen
       priority: 1
@@ -638,6 +642,12 @@ spec:
                   KeyExchangeTypes maps TLS version to the key exchange algorithm used
                   (ECDHE, DHE, RSA, or TLS13)
                 type: object
+              keyStrengthReasons:
+                description: KeyStrengthReasons explains why the key strength is not
+                  Strong
+                items:
+                  type: string
+                type: array
               kubeletProfileCompliance:
                 description: |-
                   KubeletProfileCompliance contains the compliance result against the
@@ -725,6 +735,13 @@ spec:
               overallCipherGrade:
                 description: OverallCipherGrade is the worst grade across all negotiated
                   cipher suites
+                type: string
+              overallKeyStrength:
+                description: |-
+                  OverallKeyStrength is the assessed strength of the leaf certificate's
+                  public key and signature algorithm: Strong, Acceptable, Weak, or Unknown.
+                  RSA 2048 is Acceptable, not a finding; RSA below 2048, ECDSA below 256,
+                  and MD5/SHA-1 certificate signatures are Weak.
                 type: string
               policyProfile:
                 description: |-

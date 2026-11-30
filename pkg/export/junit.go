@@ -319,6 +319,9 @@ func junitProperties(r *securityv1alpha1.TLSComplianceReport) []JUnitProperty {
 	if r.Status.OverallCipherGrade != "" {
 		props = append(props, JUnitProperty{Name: "cipherGrade", Value: r.Status.OverallCipherGrade})
 	}
+	if r.Status.OverallKeyStrength != "" {
+		props = append(props, JUnitProperty{Name: "keyStrength", Value: r.Status.OverallKeyStrength})
+	}
 	if r.Status.PQCReadiness != "" {
 		props = append(props, JUnitProperty{Name: "pqcReadiness", Value: string(r.Status.PQCReadiness)})
 	}

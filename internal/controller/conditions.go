@@ -94,6 +94,7 @@ func (r *EndpointReconciler) recordCheckMetrics(ctx context.Context, crName, hos
 		metrics.RecordForwardSecrecy(host, portStr, outcome.forwardSecrecy)
 		metrics.RecordPQCReadiness(host, portStr, outcome.pqcReadiness)
 		metrics.RecordCipherGrade(host, portStr, outcome.overallGrade)
+		metrics.RecordKeyStrength(host, portStr, outcome.keyStrength)
 		if result.Certificate != nil {
 			metrics.RecordCertExpiry(host, portStr, float64(result.Certificate.DaysUntilExpiry))
 			if result.Certificate.Trusted != nil {
@@ -104,7 +105,7 @@ func (r *EndpointReconciler) recordCheckMetrics(ctx context.Context, crName, hos
 
 	var cr securityv1alpha1.TLSComplianceReport
 	if err := r.Get(ctx, client.ObjectKey{Name: crName}, &cr); err == nil {
-		r.emitComplianceEvents(&cr, outcome.oldComplianceStatus, outcome.oldPQCReadiness, result)
+		r.emitComplianceEvents(&cr, outcome.oldComplianceStatus, outcome.oldPQCReadiness, outcome.oldKeyStrength, result)
 		r.notifyStatusChange(ctx, &cr, outcome.oldComplianceStatus, outcome.oldPQCReadiness)
 	}
 }
@@ -120,6 +121,13 @@ func complianceStatusChanged(oldStatus, newStatus securityv1alpha1.ComplianceSta
 // happened, ignoring the first measurement.
 func pqcReadinessChanged(oldReadiness, newReadiness securityv1alpha1.PQCReadiness) bool {
 	return oldReadiness != "" && oldReadiness != newReadiness
+}
+
+// keyStrengthChanged reports whether the key-strength grade changed. Unlike
+// pqcReadinessChanged it treats the first measurement as a change, so a first
+// scan that finds a weak key still raises a warning event.
+func keyStrengthChanged(oldStrength, newStrength string) bool {
+	return newStrength != "" && oldStrength != newStrength
 }
 
 // notifyStatusChange posts status transitions to the configured webhooks.
@@ -421,6 +429,34 @@ func (r *EndpointReconciler) updateConditions(cr *securityv1alpha1.TLSCompliance
 		}
 	}
 
+	keyStrengthCondition := metav1.Condition{
+		Type:               "CertificateKeyStrength",
+		ObservedGeneration: cr.Generation,
+		LastTransitionTime: now,
+	}
+	switch cr.Status.OverallKeyStrength {
+	case string(tlscheck.KeyStrengthStrong):
+		keyStrengthCondition.Status = metav1.ConditionTrue
+		keyStrengthCondition.Reason = "Strong"
+		keyStrengthCondition.Message = "Certificate public key and signature algorithm meet modern strength requirements"
+	case string(tlscheck.KeyStrengthAcceptable):
+		keyStrengthCondition.Status = metav1.ConditionTrue
+		keyStrengthCondition.Reason = "Acceptable"
+		keyStrengthCondition.Message = "Certificate key strength is acceptable (e.g. RSA 2048); not a compliance finding"
+	case string(tlscheck.KeyStrengthWeak):
+		keyStrengthCondition.Status = metav1.ConditionFalse
+		keyStrengthCondition.Reason = "Weak"
+		keyStrengthCondition.Message = "Certificate public key or signature algorithm is weak"
+		if len(cr.Status.KeyStrengthReasons) > 0 {
+			keyStrengthCondition.Message = strings.Join(cr.Status.KeyStrengthReasons, "; ")
+		}
+	default:
+		keyStrengthCondition.Status = metav1.ConditionUnknown
+		keyStrengthCondition.Reason = "Unknown"
+		keyStrengthCondition.Message = "Certificate key strength could not be determined"
+	}
+	apimeta.SetStatusCondition(&cr.Status.Conditions, keyStrengthCondition)
+
 	pqcCondition := metav1.Condition{
 		Type:               "PQCCompliant",
 		ObservedGeneration: cr.Generation,
@@ -502,7 +538,7 @@ func (r *EndpointReconciler) updateConditions(cr *securityv1alpha1.TLSCompliance
 }
 
 // emitComplianceEvents emits Kubernetes events for compliance changes
-func (r *EndpointReconciler) emitComplianceEvents(cr *securityv1alpha1.TLSComplianceReport, oldStatus securityv1alpha1.ComplianceStatus, oldPQCReadiness securityv1alpha1.PQCReadiness, result *tlscheck.TLSCheckResult) {
+func (r *EndpointReconciler) emitComplianceEvents(cr *securityv1alpha1.TLSComplianceReport, oldStatus securityv1alpha1.ComplianceStatus, oldPQCReadiness securityv1alpha1.PQCReadiness, oldKeyStrength string, result *tlscheck.TLSCheckResult) {
 	if r.Recorder == nil {
 		return
 	}
@@ -533,6 +569,16 @@ func (r *EndpointReconciler) emitComplianceEvents(cr *securityv1alpha1.TLSCompli
 			}
 			r.Recorder.Eventf(cr, nil, corev1.EventTypeWarning, EventReasonPQCNotReady, EventActionScan,
 				"PQC readiness changed from %s to %s for %s%s", oldPQCReadiness, cr.Status.PQCReadiness, hostPort(cr.Spec.Host, cr.Spec.Port), fipsSuffix)
+		}
+	}
+
+	if keyStrengthChanged(oldKeyStrength, cr.Status.OverallKeyStrength) {
+		if cr.Status.OverallKeyStrength == string(tlscheck.KeyStrengthWeak) {
+			r.Recorder.Eventf(cr, nil, corev1.EventTypeWarning, EventReasonKeyStrengthWeak, EventActionScan,
+				"Certificate key strength for %s is weak: %s", hostPort(cr.Spec.Host, cr.Spec.Port), strings.Join(cr.Status.KeyStrengthReasons, "; "))
+		} else if oldKeyStrength == string(tlscheck.KeyStrengthWeak) {
+			r.Recorder.Eventf(cr, nil, corev1.EventTypeNormal, EventReasonKeyStrengthRestored, EventActionScan,
+				"Certificate key strength for %s improved to %s", hostPort(cr.Spec.Host, cr.Spec.Port), cr.Status.OverallKeyStrength)
 		}
 	}
 

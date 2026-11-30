@@ -490,8 +490,8 @@ func writeWatchTable(w io.Writer, reports []securityv1alpha1.TLSComplianceReport
 	return tw.Flush()
 }
 
-const reportTableHeader = "NAME\tHOST\tPORT\tSOURCE\tCOMPLIANCE\tGRADE\tFS\tTLS 1.3\tTLS 1.2\tPQC\tMLKEM\tNEXT SCAN"
-const reportTableWideHeader = "NAME\tHOST\tPORT\tSOURCE\tNAMESPACE\tCOMPLIANCE\tGRADE\tFS\tTLS 1.3\tTLS 1.2\tTLS 1.0\tSSL 3.0\tPQC\tMLKEM\tTRUST\tISSUER\tCERT EXPIRY\tNEXT SCAN"
+const reportTableHeader = "NAME\tHOST\tPORT\tSOURCE\tCOMPLIANCE\tGRADE\tKEYSTR\tFS\tTLS 1.3\tTLS 1.2\tPQC\tMLKEM\tNEXT SCAN"
+const reportTableWideHeader = "NAME\tHOST\tPORT\tSOURCE\tNAMESPACE\tCOMPLIANCE\tGRADE\tKEYSTR\tFS\tTLS 1.3\tTLS 1.2\tTLS 1.0\tSSL 3.0\tPQC\tMLKEM\tTRUST\tISSUER\tCERT EXPIRY\tNEXT SCAN"
 
 func outputReports(reports []securityv1alpha1.TLSComplianceReport, writers ...io.Writer) error {
 	out := writerOrDefault(writers, 0, os.Stdout)
@@ -594,13 +594,14 @@ func formatReportTableRow(r *securityv1alpha1.TLSComplianceReport, wide, deleted
 		compliance = "Deleted"
 	}
 	if !wide {
-		return fmt.Sprintf("%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s",
+		return fmt.Sprintf("%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s",
 			r.Name,
 			r.Spec.Host,
 			r.Spec.Port,
 			string(r.Spec.SourceKind),
 			compliance,
 			r.Status.OverallCipherGrade,
+			stringDash(r.Status.OverallKeyStrength),
 			boolDash(r.Status.ForwardSecrecy),
 			boolDash(r.Status.TLSVersions.TLS13),
 			boolDash(r.Status.TLSVersions.TLS12),
@@ -624,7 +625,7 @@ func formatReportTableRow(r *securityv1alpha1.TLSComplianceReport, wide, deleted
 			trust = strconv.FormatBool(*r.Status.CertificateInfo.Trusted)
 		}
 	}
-	return fmt.Sprintf("%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s",
+	return fmt.Sprintf("%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s",
 		r.Name,
 		r.Spec.Host,
 		r.Spec.Port,
@@ -632,6 +633,7 @@ func formatReportTableRow(r *securityv1alpha1.TLSComplianceReport, wide, deleted
 		r.Spec.SourceNamespace,
 		compliance,
 		r.Status.OverallCipherGrade,
+		stringDash(r.Status.OverallKeyStrength),
 		boolDash(r.Status.ForwardSecrecy),
 		boolDash(r.Status.TLSVersions.TLS13),
 		boolDash(r.Status.TLSVersions.TLS12),
@@ -662,6 +664,13 @@ func boolDash(b bool) string {
 		return "true"
 	}
 	return "-"
+}
+
+func stringDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 func reportListOptions(resourceVersion string) ([]client.ListOption, error) {

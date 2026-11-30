@@ -3153,6 +3153,7 @@ func TestEmitComplianceEvents_PQCNotReady_FIPSEnabled(t *testing.T) {
 	r.emitComplianceEvents(cr,
 		securityv1alpha1.ComplianceStatusCompliant,
 		securityv1alpha1.PQCReadinessPQCReady,
+		"",
 		&tlscheck.TLSCheckResult{SupportsTLS13: true})
 
 	events := drainEvents(recorder)
@@ -3182,6 +3183,7 @@ func TestEmitComplianceEvents_PQCNotReady_FIPSDisabled(t *testing.T) {
 	r.emitComplianceEvents(cr,
 		securityv1alpha1.ComplianceStatusCompliant,
 		securityv1alpha1.PQCReadinessPQCReady,
+		"",
 		&tlscheck.TLSCheckResult{SupportsTLS13: true})
 
 	events := drainEvents(recorder)
@@ -3204,6 +3206,7 @@ func TestEmitComplianceEvents_PQCNotReady_FIPSEnabled_LegacyTLS(t *testing.T) {
 	r.emitComplianceEvents(cr,
 		securityv1alpha1.ComplianceStatusCompliant,
 		securityv1alpha1.PQCReadinessPQCReady,
+		"",
 		&tlscheck.TLSCheckResult{SupportsTLS12: true})
 
 	events := drainEvents(recorder)
@@ -4199,7 +4202,7 @@ func TestEmitComplianceEvents(t *testing.T) {
 				},
 			}
 
-			r.emitComplianceEvents(cr, tt.oldStatus, tt.oldPQC, tt.result)
+			r.emitComplianceEvents(cr, tt.oldStatus, tt.oldPQC, "", tt.result)
 
 			select {
 			case event := <-recorder.Events:
@@ -4221,7 +4224,7 @@ func TestEmitComplianceEvents_RecorderNil(t *testing.T) {
 		},
 	}
 
-	r.emitComplianceEvents(cr, "", "", &tlscheck.TLSCheckResult{})
+	r.emitComplianceEvents(cr, "", "", "", &tlscheck.TLSCheckResult{})
 }
 
 func TestCleanupOrphanedCRs_TTL(t *testing.T) {

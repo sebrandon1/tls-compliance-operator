@@ -26,6 +26,7 @@ import (
 	"time"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 )
 
 const topOffenderLimit = 5
@@ -97,6 +98,9 @@ type Summary struct {
 	BySourceKind          map[securityv1alpha1.SourceKind]int
 	ByPQCReadiness        map[securityv1alpha1.PQCReadiness]int
 	ByGrade               map[string]int
+	ByKeyStrength         map[string]int
+	KeyStrengthWeak       int
+	WeakKeyPercent        float64
 	FIPSDetected          bool
 	TLSAdherence          string
 	TLSProfileSource      string
@@ -130,6 +134,7 @@ func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Tim
 		BySourceKind:   make(map[securityv1alpha1.SourceKind]int),
 		ByPQCReadiness: make(map[securityv1alpha1.PQCReadiness]int),
 		ByGrade:        make(map[string]int),
+		ByKeyStrength:  make(map[string]int),
 		ByTLSVersion:   make(map[string]int),
 		ByNamespace:    make(map[string]int),
 	}
@@ -170,6 +175,12 @@ func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Tim
 				worst = append(worst, offenderFromReport(r, r.Status.OverallCipherGrade, nil))
 			}
 		}
+		if r.Status.OverallKeyStrength != "" {
+			s.ByKeyStrength[r.Status.OverallKeyStrength]++
+			if r.Status.OverallKeyStrength == string(tlscheck.KeyStrengthWeak) {
+				s.KeyStrengthWeak++
+			}
+		}
 
 		if r.Status.CertificateInfo != nil {
 			countHostnameMatch(&s, r.Status.CertificateInfo.HostnameMatch)
@@ -202,6 +213,14 @@ func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Tim
 		s.ForwardSecrecyPercent = float64(s.ForwardSecrecyCount) / float64(s.TLSCapable) * 100
 		pqcReady := s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCReady]
 		s.PQCReadyPercent = float64(pqcReady) / float64(s.TLSCapable) * 100
+	}
+
+	graded := 0
+	for _, count := range s.ByKeyStrength {
+		graded += count
+	}
+	if graded > 0 {
+		s.WeakKeyPercent = float64(s.KeyStrengthWeak) / float64(graded) * 100
 	}
 
 	return s
@@ -289,6 +308,18 @@ func WriteSummary(w io.Writer, reports []securityv1alpha1.TLSComplianceReport) e
 			count := s.ByPQCReadiness[readiness]
 			if count > 0 {
 				ew.printf("  %s:\t%d\n", readiness, count)
+			}
+		}
+	}
+
+	if len(s.ByKeyStrength) > 0 {
+		ew.printf("\nCertificate Key Strength\n")
+		ew.printf("------------------------\n")
+		ew.printf("Weak Key Rate:\t%.1f%%\n", s.WeakKeyPercent)
+		for _, strength := range tlscheck.KeyStrengthScale {
+			count := s.ByKeyStrength[string(strength)]
+			if count > 0 {
+				ew.printf("  %s:\t%d\n", strength, count)
 			}
 		}
 	}

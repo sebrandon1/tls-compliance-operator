@@ -72,6 +72,10 @@ The default `json` and `yaml` exports use a flattened schema with one object
 per endpoint and the **current** scan result only. Use `--raw` when you need
 the full CR for archival, automation, or compliance history export.
 
+The flattened schema includes `overallKeyStrength` and `keyStrengthReasons`;
+the CSV export appends `OverallKeyStrength` and `KeyStrengthReasons` as its
+final two columns.
+
 **JUnit XML** (for CI test result ingestion):
 
 ```bash
@@ -147,8 +151,9 @@ table output. Upload with `github/codeql-action/upload-sarif`.
 | `tls-weak-cipher` | warning | Worst negotiated cipher suite grades D or F |
 | `tls-no-forward-secrecy` | warning | Not every negotiated cipher suite uses ECDHE/DHE |
 | `tls-pqc-not-ready` | note | PQC readiness is `LegacyTLS` or `NoPQC` |
+| `tls-weak-key` | warning | Leaf certificate uses RSA < 2048 bits, ECDSA < 256 bits, or an MD5/SHA-1 signature |
 
-The certificate, cipher, forward-secrecy, and PQC rules are only emitted when
+The certificate, cipher, forward-secrecy, key-strength, and PQC rules are only emitted when
 the probe completed a TLS handshake (Compliant, NonCompliant, or Warning
 statuses). Timeout, Closed, Unreachable, NoTLS, PlaintextHTTP, and
 MutualTLSRequired reports carry only their compliance-status result, so a
@@ -421,6 +426,7 @@ Each case also carries properties rather than packing detail into the name:
 | `endpoint` | `host:port` as scanned (the previous `classname` data is also still available) |
 | `complianceStatus` | Compliance status |
 | `cipherGrade` | Overall cipher grade, when computed |
+| `keyStrength` | Certificate key strength (Strong, Acceptable, Weak, Unknown), when computed |
 | `pqcReadiness` | PQC readiness level, when computed |
 | `certNotAfter` | Certificate expiry, RFC 3339, when available |
 

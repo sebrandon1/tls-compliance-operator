@@ -53,8 +53,8 @@ func TestWriteSARIF_Empty(t *testing.T) {
 	if len(log.Runs[0].Results) != 0 {
 		t.Errorf("results = %d, want 0", len(log.Runs[0].Results))
 	}
-	if len(log.Runs[0].Tool.Driver.Rules) != 10 {
-		t.Errorf("rules = %d, want 10", len(log.Runs[0].Tool.Driver.Rules))
+	if len(log.Runs[0].Tool.Driver.Rules) != 11 {
+		t.Errorf("rules = %d, want 11", len(log.Runs[0].Tool.Driver.Rules))
 	}
 }
 

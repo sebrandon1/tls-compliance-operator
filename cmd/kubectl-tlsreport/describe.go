@@ -71,6 +71,10 @@ func printReportDetail(r *securityv1alpha1.TLSComplianceReport, writers ...io.Wr
 		_, _ = fmt.Fprintf(w, "  FIPS Mode:        Active -- ML-KEM unavailable\n")
 	}
 	_, _ = fmt.Fprintf(w, "  Cipher Grade:    %s\n", r.Status.OverallCipherGrade)
+	_, _ = fmt.Fprintf(w, "  Key Strength:    %s\n", r.Status.OverallKeyStrength)
+	if len(r.Status.KeyStrengthReasons) > 0 {
+		_, _ = fmt.Fprintf(w, "  Key Strength Notes: %s\n", strings.Join(r.Status.KeyStrengthReasons, "; "))
+	}
 	_, _ = fmt.Fprintf(w, "  Forward Secrecy: %v\n", r.Status.ForwardSecrecy)
 	_, _ = fmt.Fprintf(w, "  Server Prefers Own Ciphers: %s\n", optionalBoolString(r.Status.ServerPrefersOwnCiphers))
 	if len(r.Status.ListenAddresses) > 0 {

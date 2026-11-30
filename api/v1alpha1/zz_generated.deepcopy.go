@@ -239,6 +239,11 @@ func (in *TLSComplianceReportStatus) DeepCopyInto(out *TLSComplianceReportStatus
 			(*out)[key] = val
 		}
 	}
+	if in.KeyStrengthReasons != nil {
+		in, out := &in.KeyStrengthReasons, &out.KeyStrengthReasons
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.KeyExchangeTypes != nil {
 		in, out := &in.KeyExchangeTypes, &out.KeyExchangeTypes
 		*out = make(map[string]string, len(*in))

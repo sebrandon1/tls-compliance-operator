@@ -55,6 +55,10 @@ const (
 // published, so a malformed grade cannot create an unbounded label set.
 var cipherGrades = []string{"A", "B", "C", "D", "F"}
 
+// keyStrengthGrades is the fixed key strength scale. Only these values are ever
+// published, so a malformed grade cannot create an unbounded label set.
+var keyStrengthGrades = []string{"Strong", "Acceptable", "Weak", "Unknown"}
+
 var (
 	// EndpointsTotal tracks total endpoints by compliance status
 	EndpointsTotal = prometheus.NewGaugeVec(
@@ -146,6 +150,17 @@ var (
 			Help:      "Worst cipher suite grade for the endpoint (1=current grade)",
 		},
 		[]string{"host", "port", "grade"},
+	)
+
+	// KeyStrength tracks the assessed certificate key strength for an endpoint.
+	// Exactly one grade in the fixed scale is 1; the rest are 0.
+	KeyStrength = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: MetricsNamespace,
+			Name:      "key_strength",
+			Help:      "Certificate key strength (1=current grade)",
+		},
+		[]string{"host", "port", "strength"},
 	)
 
 	// ReconcileTotal tracks reconciliation attempts
@@ -385,6 +400,7 @@ func init() {
 		PQCReadiness,
 		ProfileCompliance,
 		CipherGrade,
+		KeyStrength,
 		ReconcileTotal,
 		ScanCycleDurationSeconds,
 		ScanCycleErrorsTotal,
@@ -499,6 +515,25 @@ func RecordCipherGrade(host, port, grade string) {
 	}
 }
 
+// RecordKeyStrength records the endpoint's certificate key strength, setting
+// that grade to 1 and every other grade in the scale to 0. An empty grade
+// publishes no series, and any previously published grade is cleared.
+func RecordKeyStrength(host, port, grade string) {
+	labels := prometheus.Labels{"host": host, "port": port}
+	if !slices.Contains(keyStrengthGrades, grade) {
+		KeyStrength.DeletePartialMatch(labels)
+		return
+	}
+
+	for _, known := range keyStrengthGrades {
+		val := float64(0)
+		if known == grade {
+			val = 1
+		}
+		KeyStrength.WithLabelValues(host, port, known).Set(val)
+	}
+}
+
 // RecordScanCycleDuration records the duration of a full scan cycle
 func RecordScanCycleDuration(durationSeconds float64) {
 	ScanCycleDurationSeconds.Observe(durationSeconds)
@@ -573,6 +608,7 @@ func DeleteEndpointMetrics(host, port string) {
 	labels := prometheus.Labels{"host": host, "port": port}
 	ProfileCompliance.DeletePartialMatch(labels)
 	CipherGrade.DeletePartialMatch(labels)
+	KeyStrength.DeletePartialMatch(labels)
 }
 
 // RecordReportTTLDeleted records a report deleted by the retention policy

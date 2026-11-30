@@ -52,6 +52,7 @@ const (
 	sarifRuleWeakCipher           = "tls-weak-cipher"
 	sarifRuleNoForwardSecrecy     = "tls-no-forward-secrecy"
 	sarifRulePQCNotReady          = "tls-pqc-not-ready"
+	sarifRuleWeakKey              = "tls-weak-key"
 )
 
 // sarifCertExpiryWarningDays mirrors the certificate expiry horizon used for
@@ -187,6 +188,13 @@ var sarifRules = []sarifRule{
 		HelpURI:          sarifHelpURI,
 		DefaultConfig:    sarifConfig{Level: "note"},
 	},
+	{
+		ID:               sarifRuleWeakKey,
+		ShortDescription: sarifMessage{Text: "Endpoint certificate uses a weak key or signature algorithm"},
+		FullDescription:  sarifMessage{Text: "The leaf certificate uses RSA below 2048 bits, ECDSA below 256 bits, or an MD5/SHA-1 signature. RSA 2048 is reported as acceptable and not flagged by this rule."},
+		HelpURI:          sarifHelpURI,
+		DefaultConfig:    sarifConfig{Level: "warning"},
+	},
 }
 
 // WriteSARIF writes TLSComplianceReport items as a SARIF 2.1.0 log for GitHub Code Scanning.
@@ -259,28 +267,33 @@ func sarifTLSProbeSucceeded(status securityv1alpha1.ComplianceStatus) bool {
 	}
 }
 
-// sarifCertificateResults emits the expired, expiring-soon, and untrusted
-// findings.
+// sarifCertificateResults emits the expired, expiring-soon, untrusted, and weak
+// key findings.
 func sarifCertificateResults(r *securityv1alpha1.TLSComplianceReport, endpoint string) []sarifResult {
-	cert := r.Status.CertificateInfo
-	if cert == nil {
-		return nil
-	}
 	var results []sarifResult
-	switch {
-	case cert.IsExpired:
-		results = append(results, newSARIFResult(r, endpoint, sarifRuleCertificateExpired, "error",
-			fmt.Sprintf("%s: certificate has expired", endpoint)))
-	case cert.DaysUntilExpiry <= sarifCertExpiryWarningDays:
-		results = append(results, newSARIFResult(r, endpoint, sarifRuleCertificateExpiring, "warning",
-			fmt.Sprintf("%s: certificate expires in %d day(s)", endpoint, cert.DaysUntilExpiry)))
-	}
-	if cert.Trusted != nil && !*cert.Trusted {
-		message := fmt.Sprintf("%s: certificate chain is not trusted", endpoint)
-		if cert.TrustError != "" {
-			message += ": " + cert.TrustError
+	if cert := r.Status.CertificateInfo; cert != nil {
+		switch {
+		case cert.IsExpired:
+			results = append(results, newSARIFResult(r, endpoint, sarifRuleCertificateExpired, "error",
+				fmt.Sprintf("%s: certificate has expired", endpoint)))
+		case cert.DaysUntilExpiry <= sarifCertExpiryWarningDays:
+			results = append(results, newSARIFResult(r, endpoint, sarifRuleCertificateExpiring, "warning",
+				fmt.Sprintf("%s: certificate expires in %d day(s)", endpoint, cert.DaysUntilExpiry)))
 		}
-		results = append(results, newSARIFResult(r, endpoint, sarifRuleCertificateUntrusted, "error", message))
+		if cert.Trusted != nil && !*cert.Trusted {
+			message := fmt.Sprintf("%s: certificate chain is not trusted", endpoint)
+			if cert.TrustError != "" {
+				message += ": " + cert.TrustError
+			}
+			results = append(results, newSARIFResult(r, endpoint, sarifRuleCertificateUntrusted, "error", message))
+		}
+	}
+	if r.Status.OverallKeyStrength == string(tlscheck.KeyStrengthWeak) {
+		message := fmt.Sprintf("%s: certificate key strength is weak", endpoint)
+		if len(r.Status.KeyStrengthReasons) > 0 {
+			message += ": " + strings.Join(r.Status.KeyStrengthReasons, "; ")
+		}
+		results = append(results, newSARIFResult(r, endpoint, sarifRuleWeakKey, "warning", message))
 	}
 	return results
 }

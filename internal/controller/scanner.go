@@ -332,8 +332,10 @@ func (r *EndpointReconciler) restrictDial(ctx context.Context, crName string) bo
 type checkOutcome struct {
 	oldComplianceStatus securityv1alpha1.ComplianceStatus
 	oldPQCReadiness     securityv1alpha1.PQCReadiness
+	oldKeyStrength      string
 	forwardSecrecy      bool
 	pqcReadiness        securityv1alpha1.PQCReadiness
+	keyStrength         string
 	overallGrade        string
 }
 
@@ -526,12 +528,14 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 	forwardSecrecy := tlscheck.AllCiphersHaveForwardSecrecy(result.CipherSuites)
 	keyExchangeTypes := tlscheck.KeyExchangeTypes(result.CipherSuites)
 	pqcReadiness := determinePQCReadiness(result)
+	keyStrength := determineKeyStrength(result)
 	complianceStatus := determineComplianceStatus(result)
 
 	r.recordCircuitSuccess(crName)
 
 	var oldComplianceStatus securityv1alpha1.ComplianceStatus
 	var oldPQCReadiness securityv1alpha1.PQCReadiness
+	var oldKeyStrength string
 
 	if err := r.updateStatusWithRetry(ctx, crName, func(cr *securityv1alpha1.TLSComplianceReport) {
 		now := metav1.Now()
@@ -548,6 +552,7 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 
 		oldComplianceStatus = cr.Status.ComplianceStatus
 		oldPQCReadiness = cr.Status.PQCReadiness
+		oldKeyStrength = cr.Status.OverallKeyStrength
 
 		cr.Status.TLSVersions = securityv1alpha1.TLSVersionSupport{
 			SSL30: result.SupportsSSL30,
@@ -560,6 +565,15 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 		cr.Status.CipherSuites = result.CipherSuites
 		cr.Status.CipherStrengthGrades = cipherGrades
 		cr.Status.OverallCipherGrade = overallGrade
+		// Leave key strength empty when no certificate was parsed (e.g. the
+		// endpoint does not speak TLS) so summaries do not count an ungraded
+		// endpoint as Unknown.
+		cr.Status.OverallKeyStrength = ""
+		cr.Status.KeyStrengthReasons = nil
+		if result.Certificate != nil {
+			cr.Status.OverallKeyStrength = string(keyStrength.Grade)
+			cr.Status.KeyStrengthReasons = keyStrength.Reasons
+		}
 		cr.Status.ForwardSecrecy = forwardSecrecy
 		cr.Status.KeyExchangeTypes = keyExchangeTypes
 		cr.Status.ALPNProtocols = result.ALPNProtocols
@@ -611,8 +625,10 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 	return &checkOutcome{
 		oldComplianceStatus: oldComplianceStatus,
 		oldPQCReadiness:     oldPQCReadiness,
+		oldKeyStrength:      oldKeyStrength,
 		forwardSecrecy:      forwardSecrecy,
 		pqcReadiness:        pqcReadiness,
+		keyStrength:         string(keyStrength.Grade),
 		overallGrade:        overallGrade,
 	}
 }
