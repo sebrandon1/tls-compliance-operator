@@ -257,6 +257,17 @@ type TLSComplianceReportStatus struct {
 	// +optional
 	OverallCipherGrade string `json:"overallCipherGrade,omitempty"`
 
+	// OverallKeyStrength is the assessed strength of the leaf certificate's
+	// public key and signature algorithm: Strong, Acceptable, Weak, or Unknown.
+	// RSA 2048 is Acceptable, not a finding; RSA below 2048, ECDSA below 256,
+	// and MD5/SHA-1 certificate signatures are Weak.
+	// +optional
+	OverallKeyStrength string `json:"overallKeyStrength,omitempty"`
+
+	// KeyStrengthReasons explains why the key strength is not Strong
+	// +optional
+	KeyStrengthReasons []string `json:"keyStrengthReasons,omitempty"`
+
 	// ForwardSecrecy indicates whether all negotiated cipher suites use
 	// ephemeral key exchange (ECDHE/DHE), providing perfect forward secrecy
 	// +optional
@@ -542,6 +553,7 @@ type ContainerImageCertInfo struct {
 // +kubebuilder:printcolumn:name="SSL3.0",type=boolean,JSONPath=`.status.tlsVersions.ssl30`,priority=1
 // +kubebuilder:printcolumn:name="MLKEM",type=boolean,JSONPath=`.status.mlkemSupported`,priority=1
 // +kubebuilder:printcolumn:name="PQC",type=string,JSONPath=`.status.pqcReadiness`
+// +kubebuilder:printcolumn:name="KEY",type=string,JSONPath=`.status.overallKeyStrength`,priority=1
 // +kubebuilder:printcolumn:name="Listen",type=string,JSONPath=`.status.listenAddresses[0]`,priority=1
 // +kubebuilder:printcolumn:name="CertExpiry",type=integer,JSONPath=`.status.certificateInfo.daysUntilExpiry`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`

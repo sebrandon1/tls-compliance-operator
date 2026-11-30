@@ -131,7 +131,7 @@ other commands. `--no-headers` suppresses the column header for `table` and
 `wide`, removing the need for `tail -n +2` in scripts; combining it with
 `json`, `yaml`, or `name` is rejected with an error rather than ignored.
 
-Default table columns: NAME, HOST, PORT, SOURCE, COMPLIANCE, GRADE, FS,
+Default table columns: NAME, HOST, PORT, SOURCE, COMPLIANCE, GRADE, KEYSTR, FS,
 TLS 1.3, TLS 1.2, PQC, MLKEM.
 
 ```bash

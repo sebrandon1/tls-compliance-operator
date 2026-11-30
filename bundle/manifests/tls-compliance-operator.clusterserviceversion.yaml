@@ -32,7 +32,7 @@ metadata:
     capabilities: Deep Insights
     categories: Security
     containerImage: quay.io/bapalm/tls-compliance-operator:v1.2.2
-    createdAt: "2026-11-24T21:43:28Z"
+    createdAt: "2026-11-30T16:41:46Z"
     description: Continuously discovers TLS endpoints and reports their protocol,
       certificate, and compliance status.
     operators.operatorframework.io/builder: operator-sdk-v1.42.3

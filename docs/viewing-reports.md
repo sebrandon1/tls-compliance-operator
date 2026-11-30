@@ -4,10 +4,10 @@
 
 ```bash
 $ kubectl get tlsreport
-NAME                                                           HOST                                                  PORT    SOURCE    COMPLIANCE   GRADE   FS     TLS1.3   TLS1.2   TLS1.0   PQC            CERTEXPIRY   AGE
-rhcos4-moderate-master-rs-openshift-compliance-8443-03744f25   rhcos4-moderate-master-rs.openshift-compliance         8443    Service   Compliant    A       true   true     false    false    TLS13Capable   0            5m
-google-com-443-01d44386                                        google.com                                            443     Target    Compliant    B       true   true     true     true     PQCReady       53           2m
-ocp4-cis-rs-openshift-compliance-8443-aab74008                 ocp4-cis-rs.openshift-compliance                      8443    Service   Closed               false  false    false    false    NoPQC                       6m
+NAME                                                           HOST                                                  PORT    SOURCE    COMPLIANCE   GRADE   KEYSTR   FS     TLS1.3   TLS1.2   TLS1.0   PQC            CERTEXPIRY   AGE
+rhcos4-moderate-master-rs-openshift-compliance-8443-03744f25   rhcos4-moderate-master-rs.openshift-compliance         8443    Service   Compliant    A       Strong   true   true     false    false    TLS13Capable   0            5m
+google-com-443-01d44386                                        google.com                                            443     Target    Compliant    B       Strong   true   true     true     true     PQCReady       53           2m
+ocp4-cis-rs-openshift-compliance-8443-aab74008                 ocp4-cis-rs.openshift-compliance                      8443    Service   Closed               -        false  false    false    false    NoPQC                       6m
 ```
 
 ### What the Columns Mean
@@ -16,6 +16,7 @@ ocp4-cis-rs-openshift-compliance-8443-aab74008                 ocp4-cis-rs.opens
 |--------|-------------|
 | **COMPLIANCE** | Overall status: Compliant, NonCompliant, Closed, Timeout, NoTLS, etc. |
 | **GRADE** | Cipher strength grade (A-F). A = strong ciphers only. |
+| **KEYSTR** | Certificate key strength: Strong, Acceptable (RSA 2048), Weak (< 2048-bit RSA, < 256-bit ECDSA, or MD5/SHA-1 signature), or Unknown. |
 | **FS** | Forward secrecy: true if all negotiated ciphers use ephemeral key exchange (ECDHE/DHE). |
 | **TLS1.3/1.2/1.0** | Whether each TLS version is supported. SSL3.0 appears in wide output (`kubectl get tlsreport -o wide`). |
 | **PQC** | Post-quantum cryptography readiness (hybrid ML-KEM). See [Post-Quantum / ML-KEM](pqc-mlkem.md) for details. |
@@ -77,6 +78,7 @@ Cipher Strength Grades:
   TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:  A
 
 Overall Cipher Grade:  B
+Overall Key Strength:  Strong
 ```
 
 **Certificate Info** — issuer, subject, expiration, and public key details:

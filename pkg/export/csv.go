@@ -39,6 +39,7 @@ var CSVHeader = []string{
 	"ScanDuration",
 	"CertSerial", "CertFingerprint", "IPAddresses",
 	"Trusted", "TrustError",
+	"OverallKeyStrength", "KeyStrengthReasons",
 }
 
 // WriteCSV writes TLSComplianceReport items as CSV to the given writer.
@@ -161,6 +162,8 @@ func reportToCSVRow(r *securityv1alpha1.TLSComplianceReport) []string {
 		ipSANs,
 		trusted,
 		trustError,
+		r.Status.OverallKeyStrength,
+		strings.Join(r.Status.KeyStrengthReasons, "; "),
 	}
 }
 

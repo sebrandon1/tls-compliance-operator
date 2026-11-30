@@ -96,9 +96,9 @@ The `PQC` column appears in default `kubectl get` output:
 
 ```bash
 $ kubectl get tlsreport
-NAME                         HOST          PORT   SOURCE   COMPLIANCE   GRADE   FS     TLS1.3   TLS1.2   TLS1.0   PQC            CERTEXPIRY   AGE
-google-com-443-01d44386      google.com    443    Target   Compliant    B       true   true     true     true     PQCReady       53           2m
-my-service-default-443-...   my-svc.ns     443    Service  Compliant    A       true   true     false    false    TLS13Capable   364          5m
+NAME                         HOST          PORT   SOURCE   COMPLIANCE   GRADE   KEYSTR      FS     TLS1.3   TLS1.2   TLS1.0   PQC            CERTEXPIRY   AGE
+google-com-443-01d44386      google.com    443    Target   Compliant    B       Strong      true   true     true     true     PQCReady       53           2m
+my-service-default-443-...   my-svc.ns     443    Service  Compliant    A       Acceptable  true   true     false    false    TLS13Capable   364          5m
 ```
 
 ### Wide view

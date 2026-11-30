@@ -27,6 +27,7 @@ certificate details, and post-quantum readiness.
 - **Compliance Classification** — Compliant, Warning, NonCompliant, plus connectivity statuses (Timeout, Closed, Unreachable, NoTLS, PlaintextHTTP, MutualTLSRequired, LocalhostOnly)
 - **Certificate Tracking** — Issuer, subject, DNS names, IP SANs, serial, SHA-256 fingerprint, expiration, chain length, public key details
 - **Cipher Strength Grading** — A-F grades for negotiated cipher suites
+- **Key Strength Grading** — Flags RSA < 2048, ECDSA < 256, and MD5/SHA-1 signatures; RSA 2048 is reported as Acceptable
 - **Forward Secrecy Detection** — Identifies whether all cipher suites use ephemeral key exchange (ECDHE/DHE)
 - **ALPN Protocol Detection** — Reports negotiated application-layer protocols (h2, http/1.1)
 - **Post-Quantum Readiness** — Detects post-quantum key exchange (X25519MLKEM768) via passive and [active ML-KEM probing](docs/pqc-mlkem.md)

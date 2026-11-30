@@ -91,9 +91,9 @@ The operator begins scanning immediately. Within a few minutes you'll see
 
 ```bash
 $ kubectl get tlsreport
-NAME                                                              HOST                                        PORT    SOURCE    COMPLIANCE   GRADE   FS     TLS1.3   TLS1.2   TLS1.0   PQC            CERTEXPIRY   AGE
-kubernetes-default-443-d74c551f                                   kubernetes.default                           443     Service   Compliant    A       true   true     true     false    TLS13Capable   365          5m
-console-openshift-console-apps-crc-testing-443-40b31eb3           console-openshift-console.apps-crc.testing   443     Route     Compliant    A       true   true     true     false    TLS13Capable   29           5m
+NAME                                                              HOST                                        PORT    SOURCE    COMPLIANCE   GRADE   KEYSTR      FS     TLS1.3   TLS1.2   TLS1.0   PQC            CERTEXPIRY   AGE
+kubernetes-default-443-d74c551f                                   kubernetes.default                           443     Service   Compliant    A       Acceptable  true   true     true     false    TLS13Capable   365          5m
+console-openshift-console-apps-crc-testing-443-40b31eb3           console-openshift-console.apps-crc.testing   443     Route     Compliant    A       Strong      true   true     true     false    TLS13Capable   29           5m
 ```
 
 ## OpenShift Notes

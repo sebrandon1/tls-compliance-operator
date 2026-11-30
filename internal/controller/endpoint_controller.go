@@ -82,6 +82,8 @@ const (
 	EventReasonPolicyExemptLapsed   = "PolicyExemptLapsed"
 	EventReasonPQCReady             = "PQCReady"
 	EventReasonPQCNotReady          = "PQCNotReady"
+	EventReasonKeyStrengthWeak      = "KeyStrengthWeak"
+	EventReasonKeyStrengthRestored  = "KeyStrengthRestored"
 	EventReasonRescanSkipped        = "RescanSkipped"
 )
 
@@ -754,6 +756,19 @@ func determinePQCReadiness(result *tlscheck.TLSCheckResult) securityv1alpha1.PQC
 		return securityv1alpha1.PQCReadinessPQCReady
 	}
 	return securityv1alpha1.PQCReadinessTLS13Capable
+}
+
+// determineKeyStrength assesses the leaf certificate's public key and signature
+// algorithm. It returns Unknown when no certificate was parsed.
+func determineKeyStrength(result *tlscheck.TLSCheckResult) tlscheck.KeyStrengthAssessment {
+	if result == nil || result.Certificate == nil {
+		return tlscheck.KeyStrengthAssessment{Grade: tlscheck.KeyStrengthUnknown}
+	}
+	return tlscheck.AssessKeyStrength(
+		result.Certificate.PublicKeyAlgorithm,
+		result.Certificate.PublicKeyBits,
+		result.Certificate.SignatureAlgorithm,
+	)
 }
 
 // isNamespaceFiltered checks if a namespace should be skipped based on

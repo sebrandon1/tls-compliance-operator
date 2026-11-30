@@ -343,6 +343,56 @@ func TestDeleteEndpointMetrics_ClearsProfileAndGradeSeries(t *testing.T) {
 	}
 }
 
+func TestRecordKeyStrength_OneHotAcrossScale(t *testing.T) {
+	RecordKeyStrength("key-host", "443", "Weak")
+
+	if v := gaugeVecValue(KeyStrength, "key-host", "443", "Weak"); v != 1 {
+		t.Errorf("expected Weak=1, got %v", v)
+	}
+	if v := gaugeVecValue(KeyStrength, "key-host", "443", "Strong"); v != 0 {
+		t.Errorf("expected Strong=0, got %v", v)
+	}
+
+	// Changing the grade must clear the previous one.
+	RecordKeyStrength("key-host", "443", "Acceptable")
+	if v := gaugeVecValue(KeyStrength, "key-host", "443", "Weak"); v != 0 {
+		t.Errorf("expected stale Weak=0, got %v", v)
+	}
+	if v := gaugeVecValue(KeyStrength, "key-host", "443", "Acceptable"); v != 1 {
+		t.Errorf("expected Acceptable=1, got %v", v)
+	}
+}
+
+func TestRecordKeyStrength_UnknownIsARealLabel(t *testing.T) {
+	RecordKeyStrength("key-unknown-host", "443", "Unknown")
+	if v := gaugeVecValue(KeyStrength, "key-unknown-host", "443", "Unknown"); v != 1 {
+		t.Errorf("expected Unknown=1, got %v", v)
+	}
+}
+
+func TestRecordKeyStrength_EmptyGradePublishesNoSeries(t *testing.T) {
+	RecordKeyStrength("key-empty-host", "443", "Strong")
+	withGrade := seriesCount(KeyStrength)
+
+	RecordKeyStrength("key-empty-host", "443", "")
+
+	if got := seriesCount(KeyStrength); got != withGrade-len(keyStrengthGrades) {
+		t.Errorf("expected %d series after clearing, got %d", withGrade-len(keyStrengthGrades), got)
+	}
+}
+
+func TestDeleteEndpointMetrics_ClearsKeyStrengthSeries(t *testing.T) {
+	RecordKeyStrength("del-key-host", "8443", "Weak")
+
+	before := seriesCount(KeyStrength)
+	DeleteEndpointMetrics("del-key-host", "8443")
+	after := seriesCount(KeyStrength)
+
+	if want := before - len(keyStrengthGrades); after != want {
+		t.Errorf("expected %d series after delete, got %d", want, after)
+	}
+}
+
 func TestRecordReportTTLDeleted(t *testing.T) {
 	assertCounterInc(t, ReportsTTLDeletedTotal, func() {
 		RecordReportTTLDeleted()

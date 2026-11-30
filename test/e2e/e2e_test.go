@@ -1022,7 +1022,7 @@ spec:
 
 			lines := strings.Split(strings.TrimSpace(output), "\n")
 			Expect(len(lines)).To(BeNumerically(">=", 3), "expected header + separator + at least 1 data row")
-			Expect(lines[0]).To(Equal("| Host | Port | Source | Compliance | Grade | FS | ServerPrefersOwnCiphers | " +
+			Expect(lines[0]).To(Equal("| Host | Port | Source | Compliance | Grade | KeyStrength | FS | ServerPrefersOwnCiphers | " +
 				"TLS1.3 | TLS1.2 | TLS1.0 | PQC | MLKEM | Trust | CertExpiry | Age |"))
 			Expect(lines[1]).To(ContainSubstring("---"))
 
@@ -1035,7 +1035,7 @@ spec:
 			var found bool
 			for _, line := range lines[2:] {
 				columns := strings.Split(strings.Trim(line, "|"), "|")
-				if len(columns) < 4 {
+				if len(columns) < 6 {
 					continue
 				}
 				if strings.TrimSpace(columns[0]) != "alpha-svc.default" {
@@ -1045,6 +1045,7 @@ spec:
 				Expect(strings.TrimSpace(columns[1])).To(Equal("443"))
 				Expect(strings.TrimSpace(columns[2])).To(Equal("Service"))
 				Expect(strings.TrimSpace(columns[3])).To(Equal(string(want.Status.ComplianceStatus)))
+				Expect(strings.TrimSpace(columns[5])).To(Equal(want.Status.OverallKeyStrength))
 			}
 			Expect(found).To(BeTrue(), "Markdown table is missing alpha-svc.default")
 		})

@@ -37,6 +37,8 @@ type JSONReport struct {
 	Name                    string            `json:"name"`
 	Compliance              string            `json:"compliance"`
 	Grade                   string            `json:"grade"`
+	OverallKeyStrength      string            `json:"overallKeyStrength,omitempty"`
+	KeyStrengthReasons      []string          `json:"keyStrengthReasons,omitempty"`
 	ForwardSecrecy          bool              `json:"forwardSecrecy"`
 	ServerPrefersOwnCiphers *bool             `json:"serverPrefersOwnCiphers,omitempty"`
 	KeyExchangeTypes        map[string]string `json:"keyExchangeTypes,omitempty"`
@@ -112,6 +114,8 @@ func reportToJSON(r *securityv1alpha1.TLSComplianceReport) JSONReport {
 		Name:                    r.Spec.SourceName,
 		Compliance:              string(r.Status.ComplianceStatus),
 		Grade:                   r.Status.OverallCipherGrade,
+		OverallKeyStrength:      r.Status.OverallKeyStrength,
+		KeyStrengthReasons:      r.Status.KeyStrengthReasons,
 		ForwardSecrecy:          r.Status.ForwardSecrecy,
 		ServerPrefersOwnCiphers: r.Status.ServerPrefersOwnCiphers,
 		KeyExchangeTypes:        r.Status.KeyExchangeTypes,

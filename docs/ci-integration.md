@@ -229,6 +229,7 @@ Running with `SCAN_FORMAT=json` produces an array of report objects:
     "publicKeyAlgorithm": "ECDSA",
     "publicKeyBits": 256,
     "signatureAlgorithm": "ECDSAWithSHA256",
+    "overallKeyStrength": "Strong",
     "chainLength": 2,
     "alpnProtocols": {
       "TLS 1.2": "h2",

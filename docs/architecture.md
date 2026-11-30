@@ -104,6 +104,22 @@ are pruned. View the trail with `kubectl tlsreport describe <name>`.
 | **Pending** | Not yet checked |
 | **Unknown** | Status could not be determined |
 
+### Certificate Key Strength
+
+Key strength is reported separately from `ComplianceStatus` and does not change
+it. The `CertificateKeyStrength` condition reflects the leaf certificate only.
+
+| `overallKeyStrength` | Meaning |
+|----------------------|---------|
+| **Strong** | RSA ≥ 3072 bits, ECDSA ≥ 256 bits, or Ed25519 |
+| **Acceptable** | RSA 2048 bits — reported, but not a finding |
+| **Weak** | RSA < 2048 bits, ECDSA < 256 bits, or an MD5/SHA-1 certificate signature |
+| **Unknown** | No certificate parsed, or an unsupported key algorithm |
+
+RSA-2048 is deliberately **not** flagged: no public break exists, and the
+recommendation is to retire keys below 2048 bits. Intermediate and root
+certificates are not assessed.
+
 ---
 
 Next: [Viewing Reports](viewing-reports.md)
