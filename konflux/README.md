@@ -156,11 +156,11 @@ failure. This prevents transient network issues from failing CI pipelines.
 - **Routes** (OpenShift) — edge/reencrypt/passthrough TLS
 - **Gateway API** — HTTPRoute, TLSRoute, GRPCRoute, and Gateway listeners
 - **Pods** — direct pod IP scanning for operand coverage
-- **PQC/ML-KEM** — active probing for X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024
+- **PQC/ML-KEM** — active probing for X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024 and MLKEM1024, plus ML-DSA/SLH-DSA certificate chain detection
 
 Each endpoint gets a `TLSComplianceReport` CR with TLS version support,
 cipher suites, certificate details, PQC readiness classification
-(`PQCReady`/`TLS13Capable`/`LegacyTLS`/`NoPQC`), and a compliance grade.
+(`PQCFull`/`PQCReady`/`TLS13Capable`/`LegacyTLS`/`NoPQC`), and a compliance grade.
 
 ### Target cluster privileges
 

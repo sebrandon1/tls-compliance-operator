@@ -207,7 +207,7 @@ aggregate metrics that are always emitted.
 | `TLSCleanupCycleStalled` | warning | No cleanup in 10 minutes | Cleanup loop may be stuck |
 | `TLSEndpointUnreachable` | info | Unreachable endpoints for > 24h | Persistent network connectivity issues |
 | `TLSComplianceReconcileErrorRate` | warning | Reconcile errors > 0.5/s for 5m | High reconciliation error rate |
-| `TLSEndpointPQCReadinessRegression` | warning | PQC-ready count dropped by > 1 in 1h | Post-quantum readiness declining |
+| `TLSEndpointPQCReadinessRegression` | warning | Count of PQCReady + PQCFull endpoints dropped by > 1 in 1h | Post-quantum readiness declining (an upgrade from PQCReady to PQCFull does not trigger it) |
 | `TLSEndpointForwardSecrecyLost` | warning | Forward secrecy = 0 for 15m | Endpoint no longer uses FS for all ciphers |
 | `TLSEndpointFIPSModeChanged` | critical | FIPS mode toggled within 1h | Unexpected FIPS mode change |
 | `TLSEndpointWarningStatus` | warning | Warning status for > 4h | Endpoints allow both modern and legacy TLS |
