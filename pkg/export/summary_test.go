@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1266,5 +1267,104 @@ func TestComputeSummary_PQCFullCountsAsPQCReady(t *testing.T) {
 	}
 	if math.Abs(s.PQCReadyPercent-50) > 0.01 {
 		t.Errorf("PQCReadyPercent = %.2f, want 50", s.PQCReadyPercent)
+	}
+}
+
+func pqcSummaryReports() []securityv1alpha1.TLSComplianceReport {
+	report := func(chain, policyStatus string) securityv1alpha1.TLSComplianceReport {
+		r := makeReport(securityv1alpha1.ComplianceStatusCompliant)
+		r.Status.PQCReadiness = securityv1alpha1.PQCReadinessPQCReady
+		r.Status.CertificateInfo = &securityv1alpha1.CertificateInfo{ChainPQC: chain}
+		r.Status.PQCPolicy = &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: policyStatus}
+		return r
+	}
+	return []securityv1alpha1.TLSComplianceReport{
+		report("Full", "Compliant"),
+		report("None", "Transitional"),
+		report("None", "NonCompliant"),
+		report("None", "NonCompliant"),
+	}
+}
+
+func TestComputeSummary_PQCChainAndPolicy(t *testing.T) {
+	s := ComputeSummary(pqcSummaryReports(), time.Now())
+	if s.ByChainPQC["Full"] != 1 || s.ByChainPQC["None"] != 3 {
+		t.Errorf("ByChainPQC = %v, want Full=1 None=3", s.ByChainPQC)
+	}
+	if s.PQCPolicy != "cnsa2" {
+		t.Errorf("PQCPolicy = %q, want cnsa2", s.PQCPolicy)
+	}
+	want := map[string]int{"Compliant": 1, "Transitional": 1, "NonCompliant": 2}
+	for status, n := range want {
+		if s.ByPQCPolicyStatus[status] != n {
+			t.Errorf("ByPQCPolicyStatus[%s] = %d, want %d", status, s.ByPQCPolicyStatus[status], n)
+		}
+	}
+}
+
+func TestWriteSummary_PQCPolicyBlock(t *testing.T) {
+	var buf bytes.Buffer
+	if err := WriteSummary(&buf, pqcSummaryReports()); err != nil {
+		t.Fatalf("WriteSummary: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{"PQ certificate chain Full:", "PQC Policy (cnsa2)\n------------------\n", "NonCompliant:", "Transitional:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("summary missing %q:\n%s", want, out)
+		}
+	}
+
+	// Without a policy the block is omitted.
+	reports := pqcSummaryReports()
+	for i := range reports {
+		reports[i].Status.PQCPolicy = nil
+	}
+	buf.Reset()
+	if err := WriteSummary(&buf, reports); err != nil {
+		t.Fatalf("WriteSummary: %v", err)
+	}
+	if strings.Contains(buf.String(), "PQC Policy") {
+		t.Errorf("summary should omit the PQC Policy block without a policy:\n%s", buf.String())
+	}
+}
+
+func TestExport_PQCFields(t *testing.T) {
+	preferred := true
+	r := makeReport(securityv1alpha1.ComplianceStatusCompliant)
+	r.Status.PQCKeyExchangeGroups = []string{"X25519MLKEM768", "SecP384r1MLKEM1024"}
+	r.Status.PQCPreferred = &preferred
+	r.Status.CertificateInfo = &securityv1alpha1.CertificateInfo{
+		ChainPQC: "Partial", ChainSignatureAlgorithms: []string{"ML-DSA-87", "SHA384-RSA"},
+	}
+	r.Status.PQCPolicy = &securityv1alpha1.PQCPolicyResult{
+		Policy: "cnsa2", Status: "NonCompliant", Reasons: []string{"a", "b"},
+	}
+
+	jr := ToJSONReports([]securityv1alpha1.TLSComplianceReport{r})[0]
+	if !slices.Equal(jr.PQCKeyExchangeGroups, r.Status.PQCKeyExchangeGroups) || jr.PQCPreferred == nil || !*jr.PQCPreferred ||
+		jr.ChainPQC != "Partial" || len(jr.ChainSignatureAlgs) != 2 || jr.PQCPolicy == nil || jr.PQCPolicy.Status != "NonCompliant" {
+		t.Errorf("JSON report missing PQC fields: %+v", jr)
+	}
+
+	row := reportToCSVRow(&r)
+	if len(row) != len(CSVHeader) {
+		t.Fatalf("row has %d columns, header has %d", len(row), len(CSVHeader))
+	}
+	got := map[string]string{}
+	for i, h := range CSVHeader {
+		got[h] = row[i]
+	}
+	want := map[string]string{
+		"PQCKeyExchangeGroups": "X25519MLKEM768,SecP384r1MLKEM1024",
+		"PQCPreferred":         "true",
+		"ChainPQC":             "Partial",
+		"PQCPolicy":            "cnsa2",
+		"PQCPolicyStatus":      "NonCompliant",
+		"PQCPolicyReasons":     "a; b",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("CSV %s = %q, want %q", k, got[k], v)
+		}
 	}
 }

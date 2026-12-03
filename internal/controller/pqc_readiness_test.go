@@ -18,6 +18,9 @@ package controller
 
 import (
 	"context"
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
+	"github.com/sebrandon1/tls-compliance-operator/internal/metrics"
 	"strings"
 	"testing"
 
@@ -306,4 +309,77 @@ func findCondition(conditions []metav1.Condition, conditionType string) *metav1.
 		}
 	}
 	return nil
+}
+
+func TestRecordCheckMetrics_PQCSeries(t *testing.T) {
+	scheme := newTestScheme()
+	r := &EndpointReconciler{
+		Client:             fake.NewClientBuilder().WithScheme(scheme).Build(),
+		Scheme:             scheme,
+		Recorder:           events.NewFakeRecorder(10),
+		MetricsPerEndpoint: true,
+	}
+	host, port := "pqc-metrics.example", 8443
+	t.Cleanup(func() { metrics.DeleteEndpointMetrics(host, "8443") })
+
+	gauge := func(vec *prometheus.GaugeVec, labels ...string) float64 {
+		t.Helper()
+		g, err := vec.GetMetricWithLabelValues(labels...)
+		if err != nil {
+			t.Fatalf("labels %v: %v", labels, err)
+		}
+		m := &dto.Metric{}
+		if err := g.Write(m); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		return m.GetGauge().GetValue()
+	}
+
+	result := &tlscheck.TLSCheckResult{SupportsTLS13: true, SupportedPQGroups: []string{"X25519MLKEM768", "SecP384r1MLKEM1024"}}
+	r.recordCheckMetrics(context.Background(), "missing-cr", host, port, result, &checkOutcome{
+		pqcReadiness: securityv1alpha1.PQCReadinessPQCReady,
+		pqcPolicy:    &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "Transitional"},
+	})
+	for _, group := range result.SupportedPQGroups {
+		if v := gauge(metrics.PQCKeyExchangeGroup, host, "8443", group); v != 1 {
+			t.Errorf("pqc_key_exchange_group{group=%q} = %v, want 1", group, v)
+		}
+	}
+	if v := gauge(metrics.PQCPolicyStatus, host, "8443", "cnsa2", "Transitional"); v != 1 {
+		t.Errorf("pqc_policy_status{status=Transitional} = %v, want 1", v)
+	}
+	if v := gauge(metrics.PQCPolicyStatus, host, "8443", "cnsa2", "NonCompliant"); v != 0 {
+		t.Errorf("pqc_policy_status{status=NonCompliant} = %v, want 0", v)
+	}
+
+	// Without a policy (--pqc-policy=none) no policy series are recorded.
+	other := "pqc-metrics-none.example"
+	t.Cleanup(func() { metrics.DeleteEndpointMetrics(other, "8443") })
+	r.recordCheckMetrics(context.Background(), "missing-cr", other, port, result, &checkOutcome{
+		pqcReadiness: securityv1alpha1.PQCReadinessPQCReady,
+	})
+	if n := hostSeriesCount(t, metrics.PQCPolicyStatus, other); n != 0 {
+		t.Errorf("pqc_policy_status series = %d, want 0 with no policy", n)
+	}
+}
+
+// hostSeriesCount counts the series a collector exports for one host label.
+func hostSeriesCount(t *testing.T, c prometheus.Collector, host string) int {
+	t.Helper()
+	ch := make(chan prometheus.Metric, 1024)
+	c.Collect(ch)
+	close(ch)
+	n := 0
+	for metric := range ch {
+		m := &dto.Metric{}
+		if err := metric.Write(m); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		for _, label := range m.GetLabel() {
+			if label.GetName() == "host" && label.GetValue() == host {
+				n++
+			}
+		}
+	}
+	return n
 }

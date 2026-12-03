@@ -72,9 +72,14 @@ The default `json` and `yaml` exports use a flattened schema with one object
 per endpoint and the **current** scan result only. Use `--raw` when you need
 the full CR for archival, automation, or compliance history export.
 
-The flattened schema includes `overallKeyStrength` and `keyStrengthReasons`;
-the CSV export appends `OverallKeyStrength` and `KeyStrengthReasons` as its
-final two columns.
+The flattened schema includes `overallKeyStrength` and `keyStrengthReasons`,
+plus the post-quantum fields `pqcKeyExchangeGroups`, `pqcPreferred`,
+`chainPQC`, `chainSignatureAlgorithms` and `pqcPolicy` (`policy`, `status`,
+`reasons`; present only with `--pqc-policy`). The CSV export ends with
+`OverallKeyStrength`, `KeyStrengthReasons`, `PQCKeyExchangeGroups`,
+`PQCPreferred`, `ChainPQC`, `PQCPolicy`, `PQCPolicyStatus` and
+`PQCPolicyReasons`. New columns are always appended, so existing column
+positions stay stable.
 
 **JUnit XML** (for CI test result ingestion):
 
@@ -151,6 +156,7 @@ table output. Upload with `github/codeql-action/upload-sarif`.
 | `tls-weak-cipher` | warning | Worst negotiated cipher suite grades D or F |
 | `tls-no-forward-secrecy` | warning | Not every negotiated cipher suite uses ECDHE/DHE |
 | `tls-pqc-not-ready` | note | PQC readiness is `LegacyTLS` or `NoPQC` |
+| `tls-pqc-policy` | warning / note | Endpoint is `NonCompliant` (warning) or `Transitional` (note) under `--pqc-policy`; the message lists every reason |
 | `tls-weak-key` | warning | Leaf certificate uses RSA < 2048 bits, ECDSA < 256 bits, or an MD5/SHA-1 signature |
 
 The certificate, cipher, forward-secrecy, key-strength, and PQC rules are only emitted when

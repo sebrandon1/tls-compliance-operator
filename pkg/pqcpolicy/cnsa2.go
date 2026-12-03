@@ -64,6 +64,9 @@ const (
 	StatusNonCompliant Status = "NonCompliant"
 )
 
+// Statuses lists every Status, best first.
+var Statuses = []Status{StatusCompliant, StatusTransitional, StatusNonCompliant}
+
 // Result is the graded outcome plus one reason per unmet requirement.
 type Result struct {
 	Status  Status
