@@ -779,6 +779,16 @@ func TestIsQuantumReady(t *testing.T) {
 			curves:   map[string]string{"TLS 1.3": "SecP384r1MLKEM1024"},
 			expected: true,
 		},
+		{
+			name:     "pure MLKEM1024",
+			curves:   map[string]string{"TLS 1.3": "MLKEM1024"},
+			expected: true,
+		},
+		{
+			name:     "unknown name containing MLKEM is not PQ",
+			curves:   map[string]string{"TLS 1.3": "FakeMLKEM"},
+			expected: false,
+		},
 	}
 
 	for _, tt := range tests {

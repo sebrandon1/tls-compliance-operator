@@ -299,10 +299,22 @@ type TLSComplianceReportStatus struct {
 	// +optional
 	QuantumReady bool `json:"quantumReady"`
 
-	// MLKEMSupported indicates whether the endpoint accepted a hybrid ML-KEM
-	// key exchange when explicitly offered via active probing
+	// MLKEMSupported indicates whether the endpoint accepted an ML-KEM key
+	// exchange (hybrid or pure) when explicitly offered via active probing
 	// +optional
 	MLKEMSupported bool `json:"mlkemSupported"`
+
+	// PQCKeyExchangeGroups lists the post-quantum key exchange groups the
+	// endpoint accepted when each was offered on its own (X25519MLKEM768,
+	// SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024)
+	// +optional
+	PQCKeyExchangeGroups []string `json:"pqcKeyExchangeGroups,omitempty"`
+
+	// PQCPreferred indicates whether the endpoint negotiates a post-quantum
+	// group even when the client offers classical groups first. Nil when the
+	// endpoint has no PQ support or the probe was inconclusive.
+	// +optional
+	PQCPreferred *bool `json:"pqcPreferred,omitempty"`
 
 	// PQCReadiness classifies the endpoint's post-quantum cryptography readiness:
 	// PQCReady (TLS 1.3 + hybrid ML-KEM), TLS13Capable (TLS 1.3 without ML-KEM),

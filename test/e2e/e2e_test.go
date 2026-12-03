@@ -606,6 +606,25 @@ spec:
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})
 
+		It("should enumerate CNSA 2.0 PQ groups, including pure MLKEM1024", func() {
+			name := "test-mlkem-cnsa2"
+			deployTestServerIn(testNS, name, 8443, map[string]string{
+				"TLS_MIN_VERSION": "1.3", "TLS_MAX_VERSION": "1.3",
+				"KEX_GROUPS": "SecP384r1MLKEM1024,MLKEM1024",
+			})
+			createTestServiceIn(testNS, name, 8443)
+			waitForPodRunningIn(testNS, name)
+			DeferCleanup(func() { deletePodAndService(testNS, name) })
+
+			Eventually(func(g Gomega) {
+				report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, name, 8443)
+				g.Expect(report.Status.PQCReadiness).To(Equal(securityv1alpha1.PQCReadinessPQCReady))
+				g.Expect(report.Status.PQCKeyExchangeGroups).To(Equal([]string{"SecP384r1MLKEM1024", "MLKEM1024"}))
+				g.Expect(report.Status.PQCPreferred).NotTo(BeNil())
+				g.Expect(*report.Status.PQCPreferred).To(BeTrue())
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+		})
+
 		It("should report TLS13Capable and mlkemSupported=false when ML-KEM is disabled", func() {
 			name := "test-mlkem-disabled"
 			deployTestServerIn(testNS, name, 8443, map[string]string{
@@ -621,6 +640,8 @@ spec:
 				g.Expect(report.Status.PQCReadiness).To(Equal(securityv1alpha1.PQCReadinessTLS13Capable))
 				g.Expect(report.Status.MLKEMSupported).To(BeFalse())
 				g.Expect(report.Status.QuantumReady).To(BeFalse())
+				g.Expect(report.Status.PQCKeyExchangeGroups).To(BeEmpty())
+				g.Expect(report.Status.PQCPreferred).To(BeNil())
 				expectCondition(report, "PQCCompliant", metav1.ConditionFalse, "TLS13Capable")
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})

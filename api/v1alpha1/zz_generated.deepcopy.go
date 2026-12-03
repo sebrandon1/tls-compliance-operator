@@ -270,6 +270,16 @@ func (in *TLSComplianceReportStatus) DeepCopyInto(out *TLSComplianceReportStatus
 		*out = new(bool)
 		**out = **in
 	}
+	if in.PQCKeyExchangeGroups != nil {
+		in, out := &in.PQCKeyExchangeGroups, &out.PQCKeyExchangeGroups
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
+	if in.PQCPreferred != nil {
+		in, out := &in.PQCPreferred, &out.PQCPreferred
+		*out = new(bool)
+		**out = **in
+	}
 	if in.CertificateInfo != nil {
 		in, out := &in.CertificateInfo, &out.CertificateInfo
 		*out = new(CertificateInfo)

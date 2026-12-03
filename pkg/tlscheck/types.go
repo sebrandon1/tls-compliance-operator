@@ -88,8 +88,17 @@ type TLSCheckResult struct {
 	ServerPrefersOwnCiphers *bool
 
 	// MLKEMSupported indicates whether the endpoint accepted an ML-KEM
-	// key exchange when explicitly offered via active probing
+	// key exchange (hybrid or pure) when explicitly offered via active probing
 	MLKEMSupported bool
+
+	// SupportedPQGroups lists the post-quantum key exchange groups the
+	// endpoint accepted when each was offered on its own (see PQGroups).
+	SupportedPQGroups []string
+
+	// PQPreferred reports whether the endpoint negotiates a post-quantum group
+	// even when the client offers classical groups first. Nil when the
+	// endpoint has no PQ support or the probe was inconclusive.
+	PQPreferred *bool
 
 	// Certificate details (from the first successful connection)
 	Certificate *CertificateDetails

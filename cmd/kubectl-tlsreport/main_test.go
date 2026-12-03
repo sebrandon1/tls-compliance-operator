@@ -3086,3 +3086,31 @@ func TestPrintReportDetail_NoPolicySectionWithoutProfile(t *testing.T) {
 		t.Errorf("expected no Policy section, got:\n%s", output)
 	}
 }
+
+func TestPrintReportDetail_PQGroups(t *testing.T) {
+	report := securityv1alpha1.TLSComplianceReport{}
+	report.Name = "test-report"
+	report.Spec.Host = "example.com"
+	report.Spec.Port = 443
+	report.Status.PQCReadiness = securityv1alpha1.PQCReadinessPQCReady
+	report.Status.PQCKeyExchangeGroups = []string{"X25519MLKEM768", "MLKEM1024"}
+	report.Status.PQCPreferred = new(true)
+
+	output := captureStdout(t, func() {
+		_ = printReportDetail(&report)
+	})
+	if !strings.Contains(output, "PQ Groups:        X25519MLKEM768, MLKEM1024") {
+		t.Errorf("expected PQ groups line, got:\n%s", output)
+	}
+	if !strings.Contains(output, "PQ Preferred:     true") {
+		t.Errorf("expected PQ preferred line, got:\n%s", output)
+	}
+
+	report.Status.PQCKeyExchangeGroups = nil
+	output = captureStdout(t, func() {
+		_ = printReportDetail(&report)
+	})
+	if strings.Contains(output, "PQ Groups:") {
+		t.Error("expected no PQ groups line when none are supported")
+	}
+}

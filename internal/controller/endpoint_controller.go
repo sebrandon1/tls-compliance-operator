@@ -732,11 +732,11 @@ func determineComplianceStatus(result *tlscheck.TLSCheckResult) securityv1alpha1
 	return securityv1alpha1.ComplianceStatusUnknown
 }
 
-// isQuantumReady returns true if any negotiated curve uses a hybrid ML-KEM
-// key exchange (e.g. X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024).
+// isQuantumReady returns true if any negotiated curve is a post-quantum
+// (hybrid or pure ML-KEM) key exchange group.
 func isQuantumReady(curves map[string]string) bool {
 	for _, curve := range curves {
-		if strings.Contains(curve, "MLKEM") {
+		if tlscheck.IsPQGroup(curve) {
 			return true
 		}
 	}

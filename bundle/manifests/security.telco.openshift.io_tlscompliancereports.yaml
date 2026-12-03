@@ -706,8 +706,8 @@ spec:
                 x-kubernetes-list-type: atomic
               mlkemSupported:
                 description: |-
-                  MLKEMSupported indicates whether the endpoint accepted a hybrid ML-KEM
-                  key exchange when explicitly offered via active probing
+                  MLKEMSupported indicates whether the endpoint accepted an ML-KEM key
+                  exchange (hybrid or pure) when explicitly offered via active probing
                 type: boolean
               negotiatedCurves:
                 additionalProperties:
@@ -752,6 +752,20 @@ spec:
                   PolicyRuleIndex is the zero-based index of the policy rule that selected
                   PolicyProfile. Nil when no rule matched and the default profile applied.
                 type: integer
+              pqcKeyExchangeGroups:
+                description: |-
+                  PQCKeyExchangeGroups lists the post-quantum key exchange groups the
+                  endpoint accepted when each was offered on its own (X25519MLKEM768,
+                  SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024)
+                items:
+                  type: string
+                type: array
+              pqcPreferred:
+                description: |-
+                  PQCPreferred indicates whether the endpoint negotiates a post-quantum
+                  group even when the client offers classical groups first. Nil when the
+                  endpoint has no PQ support or the probe was inconclusive.
+                type: boolean
               pqcReadiness:
                 description: |-
                   PQCReadiness classifies the endpoint's post-quantum cryptography readiness:

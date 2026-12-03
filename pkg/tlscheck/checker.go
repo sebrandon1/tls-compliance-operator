@@ -23,7 +23,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strings"
+	"slices"
+	"sync"
 	"syscall"
 	"time"
 
@@ -267,10 +268,15 @@ func (c *TLSChecker) CheckEndpoint(ctx context.Context, host string, port int) (
 	}
 
 	if result.SupportsTLS13 && ctx.Err() == nil {
-		if strings.Contains(result.NegotiatedCurves["TLS 1.3"], "MLKEM") {
-			result.MLKEMSupported = true
-		} else {
-			result.MLKEMSupported = c.probeMLKEM(ctx, addr, host)
+		negotiated := result.NegotiatedCurves["TLS 1.3"]
+		result.SupportedPQGroups = c.probePQGroups(ctx, addr, host, negotiated)
+		result.MLKEMSupported = len(result.SupportedPQGroups) > 0
+		if result.MLKEMSupported && negotiated != "" {
+			// The TLS 1.3 probe offers every PQ and classical group at once, as
+			// a modern client does, so its negotiated group shows whether the
+			// server prefers post-quantum key exchange.
+			preferred := IsPQGroup(negotiated)
+			result.PQPreferred = &preferred
 		}
 	}
 
@@ -385,6 +391,9 @@ func (c *TLSChecker) tryTLSVersion(
 	}
 	if c.ClientCert != nil {
 		dialer.Config.Certificates = []tls.Certificate{*c.ClientCert}
+	}
+	if version == tls.VersionTLS13 {
+		dialer.Config.CurvePreferences = allKeyExchangeGroups
 	}
 
 	rawConn, err := dialer.DialContext(ctx, "tcp", addr)
@@ -539,31 +548,67 @@ func classifyCipherPreference(first, second, firstID, secondID uint16) *bool {
 	return nil
 }
 
-// probeMLKEM performs a TLS 1.3 handshake offering only hybrid ML-KEM key
-// exchange curves to determine whether the server supports post-quantum key
-// exchange. Tests X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024.
-func (c *TLSChecker) probeMLKEM(ctx context.Context, addr, serverName string) bool {
+// allKeyExchangeGroups enables every group Go supports, including pure
+// MLKEM1024, which Go leaves disabled by default. Without it a server that
+// only accepts MLKEM1024 would fail the TLS 1.3 probe entirely.
+var allKeyExchangeGroups = append(slices.Clone(PQGroups), tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521)
+
+// tls13Handshake performs a TLS 1.3 handshake offering only the given key
+// exchange groups, in order, and returns the negotiated group. ok is false when
+// the handshake fails, which includes the server accepting none of the groups.
+func (c *TLSChecker) tls13Handshake(ctx context.Context, addr, serverName string, curves []tls.CurveID) (tls.CurveID, bool) {
 	dialer := &tls.Dialer{
 		NetDialer: c.netDialer(ctx),
 		Config: &tls.Config{
-			MinVersion: tls.VersionTLS13,
-			MaxVersion: tls.VersionTLS13,
-			CurvePreferences: []tls.CurveID{
-				tls.X25519MLKEM768,
-				tls.SecP256r1MLKEM768,
-				tls.SecP384r1MLKEM1024,
-			},
+			MinVersion:         tls.VersionTLS13,
+			MaxVersion:         tls.VersionTLS13,
+			CurvePreferences:   curves,
 			InsecureSkipVerify: true,
 			ServerName:         serverName,
 		},
 	}
-
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
-	if err != nil {
-		return false
+	if c.ClientCert != nil {
+		dialer.Config.Certificates = []tls.Certificate{*c.ClientCert}
 	}
-	conn.Close()
-	return true
+
+	rawConn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return 0, false
+	}
+	defer rawConn.Close()
+	conn, ok := rawConn.(*tls.Conn)
+	if !ok {
+		return 0, false
+	}
+	return conn.ConnectionState().CurveID, true
+}
+
+// probePQGroups offers each post-quantum group in PQGroups on its own, in
+// parallel, and returns the names of the groups the server accepted, in
+// PQGroups order. negotiated is the group the TLS 1.3 probe already agreed on;
+// it is known to be accepted and is not probed again.
+func (c *TLSChecker) probePQGroups(ctx context.Context, addr, serverName, negotiated string) []string {
+	accepted := make([]bool, len(PQGroups))
+	var wg sync.WaitGroup
+	for i, group := range PQGroups {
+		if group.String() == negotiated {
+			accepted[i] = true
+			continue
+		}
+		wg.Go(func() {
+			got, ok := c.tls13Handshake(ctx, addr, serverName, []tls.CurveID{group})
+			accepted[i] = ok && got == group
+		})
+	}
+	wg.Wait()
+
+	var groups []string
+	for i, group := range PQGroups {
+		if accepted[i] {
+			groups = append(groups, group.String())
+		}
+	}
+	return groups
 }
 
 // RateLimitedChecker wraps a Checker with rate limiting
