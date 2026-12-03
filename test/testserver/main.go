@@ -81,6 +81,7 @@ type config struct {
 	tlsEnabled       bool
 	mtlsRequired     bool
 	disableMLKEM     bool
+	kexGroups        string
 	port             int
 	listenAddr       string
 	certExpired      bool
@@ -95,6 +96,7 @@ func loadConfig() config {
 		tlsEnabled:       envOrDefault("TLS_ENABLED", "true") == "true",
 		mtlsRequired:     envOrDefault("MTLS_REQUIRED", "false") == "true",
 		disableMLKEM:     envOrDefault("DISABLE_MLKEM", "false") == "true",
+		kexGroups:        os.Getenv("KEX_GROUPS"),
 		certExpired:      envOrDefault("CERT_EXPIRED", "false") == "true",
 		certCN:           envOrDefault("CERT_CN", "tls-test-server"),
 		starttlsProtocol: envOrDefault("STARTTLS_PROTOCOL", ""),
@@ -155,6 +157,14 @@ func buildTLSConfig(cfg config) (*tls.Config, error) {
 
 	if cfg.disableMLKEM {
 		tlsCfg.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256}
+	}
+
+	if cfg.kexGroups != "" {
+		curves, err := parseKexGroups(cfg.kexGroups)
+		if err != nil {
+			return nil, err
+		}
+		tlsCfg.CurvePreferences = curves
 	}
 
 	if cfg.mtlsRequired {
@@ -275,4 +285,37 @@ func newSerial() *big.Int {
 		log.Fatalf("Failed to generate serial: %v", err)
 	}
 	return serial
+}
+
+// kexGroupMap maps KEX_GROUPS names to Go key exchange group IDs.
+var kexGroupMap = map[string]tls.CurveID{
+	"X25519":             tls.X25519,
+	"P256":               tls.CurveP256,
+	"P384":               tls.CurveP384,
+	"P521":               tls.CurveP521,
+	"X25519MLKEM768":     tls.X25519MLKEM768,
+	"SecP256r1MLKEM768":  tls.SecP256r1MLKEM768,
+	"SecP384r1MLKEM1024": tls.SecP384r1MLKEM1024,
+	"MLKEM1024":          tls.MLKEM1024,
+}
+
+// parseKexGroups parses a comma-separated KEX_GROUPS value, such as
+// "SecP384r1MLKEM1024,MLKEM1024", into the groups the server accepts.
+func parseKexGroups(value string) ([]tls.CurveID, error) {
+	var curves []tls.CurveID
+	for name := range strings.SplitSeq(value, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		id, ok := kexGroupMap[name]
+		if !ok {
+			return nil, fmt.Errorf("unknown KEX_GROUPS entry: %s", name)
+		}
+		curves = append(curves, id)
+	}
+	if len(curves) == 0 {
+		return nil, fmt.Errorf("KEX_GROUPS is set but lists no groups")
+	}
+	return curves, nil
 }

@@ -67,6 +67,10 @@ func printReportDetail(r *securityv1alpha1.TLSComplianceReport, writers ...io.Wr
 	_, _ = fmt.Fprintf(w, "  PQC Readiness:   %s\n", r.Status.PQCReadiness)
 	_, _ = fmt.Fprintf(w, "  Quantum Ready:   %v\n", r.Status.QuantumReady)
 	_, _ = fmt.Fprintf(w, "  ML-KEM Supported: %v\n", r.Status.MLKEMSupported)
+	if len(r.Status.PQCKeyExchangeGroups) > 0 {
+		_, _ = fmt.Fprintf(w, "  PQ Groups:        %s\n", strings.Join(r.Status.PQCKeyExchangeGroups, ", "))
+		_, _ = fmt.Fprintf(w, "  PQ Preferred:     %s\n", optionalBoolString(r.Status.PQCPreferred))
+	}
 	if r.Status.FIPSDetected {
 		_, _ = fmt.Fprintf(w, "  FIPS Mode:        Active -- ML-KEM unavailable\n")
 	}

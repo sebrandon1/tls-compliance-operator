@@ -31,6 +31,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -124,13 +125,18 @@ func startTLSServer(t *testing.T, cert tls.Certificate, minVersion, maxVersion u
 // startTLSServerWithCurves starts a TLS server with explicit curve preferences
 func startTLSServerWithCurves(t *testing.T, cert tls.Certificate, minVersion, maxVersion uint16, curves []tls.CurveID) (string, int, func()) {
 	t.Helper()
-
-	tlsConfig := &tls.Config{
+	return startTLSServerWithConfig(t, &tls.Config{
 		Certificates:     []tls.Certificate{cert},
 		MinVersion:       minVersion,
 		MaxVersion:       maxVersion,
 		CurvePreferences: curves,
-	}
+	})
+}
+
+// startTLSServerWithConfig starts a TLS listener that completes one handshake
+// per connection and returns its host, port and a cleanup function.
+func startTLSServerWithConfig(t *testing.T, tlsConfig *tls.Config) (string, int, func()) {
+	t.Helper()
 
 	listener, err := tls.Listen("tcp", "127.0.0.1:0", tlsConfig)
 	if err != nil {
@@ -1203,5 +1209,137 @@ func TestTLSChecker_TrustVerification_DisabledByDefault(t *testing.T) {
 	}
 	if result.Certificate.Trusted != nil {
 		t.Error("expected trust verification to be absent without --ca-cert")
+	}
+}
+
+func TestTLSChecker_ProbePQGroups(t *testing.T) {
+	tests := []struct {
+		name          string
+		serverCurves  []tls.CurveID
+		wantGroups    []string
+		wantPreferred *bool
+	}{
+		{
+			name:          "classical only",
+			serverCurves:  []tls.CurveID{tls.X25519, tls.CurveP256},
+			wantGroups:    nil,
+			wantPreferred: nil,
+		},
+		{
+			name:          "pure MLKEM1024 only",
+			serverCurves:  []tls.CurveID{tls.MLKEM1024},
+			wantGroups:    []string{"MLKEM1024"},
+			wantPreferred: new(true),
+		},
+		{
+			name:          "CNSA 2.0 hybrid and pure",
+			serverCurves:  []tls.CurveID{tls.SecP384r1MLKEM1024, tls.MLKEM1024, tls.CurveP384},
+			wantGroups:    []string{"SecP384r1MLKEM1024", "MLKEM1024"},
+			wantPreferred: new(true),
+		},
+		{
+			name:          "all PQ groups, PQ preferred",
+			serverCurves:  []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.MLKEM1024, tls.X25519},
+			wantGroups:    []string{"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM1024"},
+			wantPreferred: new(true),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cert, _ := generateTestCert(t)
+			host, port, cleanup := startTLSServerWithCurves(t, cert, tls.VersionTLS13, tls.VersionTLS13, tt.serverCurves)
+			defer cleanup()
+
+			result, err := NewTLSChecker(2*time.Second).CheckEndpoint(context.Background(), host, port)
+			if err != nil {
+				t.Fatalf("CheckEndpoint() error = %v", err)
+			}
+			if !slices.Equal(result.SupportedPQGroups, tt.wantGroups) {
+				t.Errorf("SupportedPQGroups = %v, want %v", result.SupportedPQGroups, tt.wantGroups)
+			}
+			// Regression: a server that only accepts pure MLKEM1024 must still
+			// be detected as TLS 1.3, not reported as having no TLS.
+			if !result.SupportsTLS13 {
+				t.Error("expected SupportsTLS13 = true")
+			}
+			if result.MLKEMSupported != (len(tt.wantGroups) > 0) {
+				t.Errorf("MLKEMSupported = %v, want %v", result.MLKEMSupported, len(tt.wantGroups) > 0)
+			}
+			switch {
+			case tt.wantPreferred == nil && result.PQPreferred != nil:
+				t.Errorf("PQPreferred = %v, want nil", *result.PQPreferred)
+			case tt.wantPreferred != nil && result.PQPreferred == nil:
+				t.Errorf("PQPreferred = nil, want %v", *tt.wantPreferred)
+			case tt.wantPreferred != nil && *result.PQPreferred != *tt.wantPreferred:
+				t.Errorf("PQPreferred = %v, want %v", *result.PQPreferred, *tt.wantPreferred)
+			}
+		})
+	}
+}
+
+// TestTLSChecker_PQPreference_ClassicalPreferred simulates a server that
+// supports X25519MLKEM768 but picks X25519 whenever the client offers it. Go's
+// own server ignores CurvePreferences order, so GetConfigForClient narrows the
+// groups per ClientHello instead.
+func TestTLSChecker_PQPreference_ClassicalPreferred(t *testing.T) {
+	cert, _ := generateTestCert(t)
+	host, port, cleanup := startTLSServerWithConfig(t, &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS13,
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			curves := []tls.CurveID{tls.X25519MLKEM768}
+			if slices.Contains(hello.SupportedCurves, tls.X25519) {
+				curves = []tls.CurveID{tls.X25519}
+			}
+			return &tls.Config{
+				Certificates:     []tls.Certificate{cert},
+				MinVersion:       tls.VersionTLS13,
+				CurvePreferences: curves,
+			}, nil
+		},
+	})
+	defer cleanup()
+
+	result, err := NewTLSChecker(2*time.Second).CheckEndpoint(context.Background(), host, port)
+	if err != nil {
+		t.Fatalf("CheckEndpoint() error = %v", err)
+	}
+	if !slices.Equal(result.SupportedPQGroups, []string{"X25519MLKEM768"}) {
+		t.Errorf("SupportedPQGroups = %v, want [X25519MLKEM768]", result.SupportedPQGroups)
+	}
+	if result.PQPreferred == nil || *result.PQPreferred {
+		t.Errorf("PQPreferred = %v, want false", result.PQPreferred)
+	}
+}
+
+func TestTLSChecker_ProbePQGroups_Unreachable(t *testing.T) {
+	// A closed port fails every handshake, so no group is reported.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	addr := listener.Addr().String()
+	_ = listener.Close()
+
+	if got := NewTLSChecker(time.Second).probePQGroups(context.Background(), addr, "127.0.0.1", ""); got != nil {
+		t.Errorf("probePQGroups() = %v, want nil", got)
+	}
+}
+
+func TestTLSChecker_ProbePQGroups_WithClientCert(t *testing.T) {
+	cert, _ := generateTestCert(t)
+	host, port, cleanup := startTLSServerWithCurves(t, cert, tls.VersionTLS13, tls.VersionTLS13,
+		[]tls.CurveID{tls.SecP384r1MLKEM1024, tls.CurveP384})
+	defer cleanup()
+
+	checker := NewTLSChecker(2 * time.Second)
+	checker.ClientCert = &cert
+	result, err := checker.CheckEndpoint(context.Background(), host, port)
+	if err != nil {
+		t.Fatalf("CheckEndpoint() error = %v", err)
+	}
+	if !slices.Equal(result.SupportedPQGroups, []string{"SecP384r1MLKEM1024"}) {
+		t.Errorf("SupportedPQGroups = %v, want [SecP384r1MLKEM1024]", result.SupportedPQGroups)
 	}
 }

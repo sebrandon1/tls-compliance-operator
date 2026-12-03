@@ -62,3 +62,37 @@ func TestGoCurveToProfile(t *testing.T) {
 		})
 	}
 }
+
+func TestPQGroupClassifiers(t *testing.T) {
+	tests := []struct {
+		name       string
+		wantHybrid bool
+		wantPure   bool
+	}{
+		{"X25519MLKEM768", true, false},
+		{"SecP256r1MLKEM768", true, false},
+		{"SecP384r1MLKEM1024", true, false},
+		{"MLKEM1024", false, true},
+		{"X25519", false, false},
+		{"CurveP384", false, false},
+		{"", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsHybridPQGroup(tt.name); got != tt.wantHybrid {
+				t.Errorf("IsHybridPQGroup(%q) = %v, want %v", tt.name, got, tt.wantHybrid)
+			}
+			if got := IsPurePQGroup(tt.name); got != tt.wantPure {
+				t.Errorf("IsPurePQGroup(%q) = %v, want %v", tt.name, got, tt.wantPure)
+			}
+			if got := IsPQGroup(tt.name); got != (tt.wantHybrid || tt.wantPure) {
+				t.Errorf("IsPQGroup(%q) = %v", tt.name, got)
+			}
+		})
+	}
+	for _, g := range PQGroups {
+		if !IsPQGroup(g.String()) {
+			t.Errorf("PQGroups entry %s is not classified as PQ", g)
+		}
+	}
+}

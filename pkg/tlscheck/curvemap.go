@@ -16,6 +16,8 @@ limitations under the License.
 
 package tlscheck
 
+import "crypto/tls"
+
 // profileToGoCurve maps TLS profile group names (Mozilla/OpenSSL/IANA)
 // to Go's tls.CurveID.String() output.
 var profileToGoCurve = map[string]string{
@@ -49,4 +51,35 @@ func GoCurveToProfile(name string) string {
 		return profileName
 	}
 	return name
+}
+
+// PQGroups lists the post-quantum key exchange groups probed individually,
+// hybrid groups first. MLKEM1024 is the pure (non-hybrid) ML-KEM group.
+var PQGroups = []tls.CurveID{
+	tls.X25519MLKEM768,
+	tls.SecP256r1MLKEM768,
+	tls.SecP384r1MLKEM1024,
+	tls.MLKEM1024,
+}
+
+// IsHybridPQGroup reports whether name is a hybrid classical+ML-KEM group.
+func IsHybridPQGroup(name string) bool {
+	switch name {
+	case tls.X25519MLKEM768.String(), tls.SecP256r1MLKEM768.String(), tls.SecP384r1MLKEM1024.String():
+		return true
+	default:
+		return false
+	}
+}
+
+// IsPurePQGroup reports whether name is a pure ML-KEM group with no
+// classical component.
+func IsPurePQGroup(name string) bool {
+	return name == tls.MLKEM1024.String()
+}
+
+// IsPQGroup reports whether name is any post-quantum (hybrid or pure ML-KEM)
+// key exchange group.
+func IsPQGroup(name string) bool {
+	return IsHybridPQGroup(name) || IsPurePQGroup(name)
 }

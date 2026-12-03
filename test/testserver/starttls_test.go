@@ -23,6 +23,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -359,5 +360,39 @@ func TestHandleSTARTTLSConn_ClientDisconnectsDuringPrelude(t *testing.T) {
 	}
 	if string(got) != greeting {
 		t.Errorf("second greeting = %q, want %q", got, greeting)
+	}
+}
+
+func TestParseKexGroups(t *testing.T) {
+	got, err := parseKexGroups("SecP384r1MLKEM1024, MLKEM1024")
+	if err != nil {
+		t.Fatalf("parseKexGroups() error = %v", err)
+	}
+	want := []tls.CurveID{tls.SecP384r1MLKEM1024, tls.MLKEM1024}
+	if !slices.Equal(got, want) {
+		t.Errorf("parseKexGroups() = %v, want %v", got, want)
+	}
+	if _, err := parseKexGroups("X448"); err == nil {
+		t.Error("parseKexGroups(X448) expected an error")
+	}
+	if _, err := parseKexGroups(" , "); err == nil {
+		t.Error("parseKexGroups(empty) expected an error")
+	}
+}
+
+func TestBuildTLSConfig_KexGroups(t *testing.T) {
+	cfg, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", kexGroups: "MLKEM1024"})
+	if err != nil {
+		t.Fatalf("buildTLSConfig() error = %v", err)
+	}
+	if !slices.Equal(cfg.CurvePreferences, []tls.CurveID{tls.MLKEM1024}) {
+		t.Errorf("CurvePreferences = %v, want [MLKEM1024]", cfg.CurvePreferences)
+	}
+}
+
+func TestBuildTLSConfig_InvalidKexGroups(t *testing.T) {
+	_, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", kexGroups: "X448"})
+	if err == nil {
+		t.Fatal("buildTLSConfig() expected an error for an unknown KEX_GROUPS entry")
 	}
 }

@@ -582,6 +582,8 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 		cr.Status.PQCReadiness = pqcReadiness
 		cr.Status.QuantumReady = pqcReadiness == securityv1alpha1.PQCReadinessPQCReady
 		cr.Status.MLKEMSupported = result.MLKEMSupported
+		cr.Status.PQCKeyExchangeGroups = result.SupportedPQGroups
+		cr.Status.PQCPreferred = result.PQPreferred
 		cr.Status.FIPSDetected = r.FIPSEnabled
 
 		if result.Certificate != nil {
