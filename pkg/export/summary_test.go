@@ -1252,3 +1252,19 @@ func TestWriteSummary_CertificateTrustSection(t *testing.T) {
 		}
 	}
 }
+
+func TestComputeSummary_PQCFullCountsAsPQCReady(t *testing.T) {
+	reports := []securityv1alpha1.TLSComplianceReport{
+		{Status: securityv1alpha1.TLSComplianceReportStatus{ComplianceStatus: securityv1alpha1.ComplianceStatusCompliant, PQCReadiness: securityv1alpha1.PQCReadinessPQCFull}},
+		{Status: securityv1alpha1.TLSComplianceReportStatus{ComplianceStatus: securityv1alpha1.ComplianceStatusCompliant, PQCReadiness: securityv1alpha1.PQCReadinessPQCReady}},
+		{Status: securityv1alpha1.TLSComplianceReportStatus{ComplianceStatus: securityv1alpha1.ComplianceStatusCompliant, PQCReadiness: securityv1alpha1.PQCReadinessTLS13Capable}},
+		{Status: securityv1alpha1.TLSComplianceReportStatus{ComplianceStatus: securityv1alpha1.ComplianceStatusCompliant, PQCReadiness: securityv1alpha1.PQCReadinessTLS13Capable}},
+	}
+	s := ComputeSummary(reports, time.Now())
+	if s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCFull] != 1 {
+		t.Errorf("PQCFull count = %d, want 1", s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCFull])
+	}
+	if math.Abs(s.PQCReadyPercent-50) > 0.01 {
+		t.Errorf("PQCReadyPercent = %.2f, want 50", s.PQCReadyPercent)
+	}
+}

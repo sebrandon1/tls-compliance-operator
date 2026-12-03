@@ -371,3 +371,18 @@ func containsAll(got, want []string) bool {
 	}
 	return true
 }
+
+func TestDiffSnapshots_PQCFullToPQCReadyIsRegression(t *testing.T) {
+	before := JSONReport{
+		Host: "app.example.com", Port: "443", Compliance: "Compliant", Grade: "A",
+		TLS13: true, PQCReadiness: "PQCFull", MLKEMSupported: true, QuantumReady: true,
+	}
+	after := before
+	after.PQCReadiness = "PQCReady"
+	if d := DiffSnapshots([]JSONReport{before}, []JSONReport{after}); d.Regressions != 1 {
+		t.Errorf("PQCFull -> PQCReady regressions = %d, want 1", d.Regressions)
+	}
+	if d := DiffSnapshots([]JSONReport{after}, []JSONReport{before}); d.Regressions != 0 {
+		t.Errorf("PQCReady -> PQCFull regressions = %d, want 0", d.Regressions)
+	}
+}

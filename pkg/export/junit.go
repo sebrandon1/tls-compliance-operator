@@ -74,7 +74,8 @@ type JUnitFailure struct {
 // Without them a gate failure is visible only as a process exit code, so a CI
 // system reading the JUnit shows the endpoint as passing.
 type JUnitOptions struct {
-	// RequirePQC marks endpoints that are not PQCReady as failures.
+	// RequirePQC marks endpoints without a PQ key exchange (not PQCReady or
+	// PQCFull) as failures.
 	RequirePQC bool
 	// ExpectedGroups asserts advertised TLS named groups. Empty disables it.
 	ExpectedGroups []string
@@ -167,9 +168,9 @@ func gateFailuresByReport(
 		var messages, details []string
 
 		if readiness, ok := pqcFailures[i]; ok {
-			messages = append(messages, fmt.Sprintf("PQC gate: %s (want PQCReady)", readiness))
+			messages = append(messages, fmt.Sprintf("PQC gate: %s (want PQCReady or PQCFull)", readiness))
 			details = append(details, fmt.Sprintf(
-				"%s is %s; the gate requires PQCReady (TLS 1.3 with ML-KEM)", endpointName(&reports[i]), readiness))
+				"%s is %s; the gate requires PQCReady or PQCFull (TLS 1.3 with ML-KEM)", endpointName(&reports[i]), readiness))
 		}
 
 		if check, ok := groupFailures[i]; ok {

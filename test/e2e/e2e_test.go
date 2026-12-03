@@ -625,7 +625,7 @@ spec:
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})
 
-		It("should report a fully post-quantum ML-DSA-87 certificate chain", func() {
+		It("should report PQCFull for ML-KEM plus a fully post-quantum ML-DSA-87 chain", func() {
 			name := "test-mldsa-cert"
 			deployTestServerIn(testNS, name, 8443, map[string]string{
 				"TLS_MIN_VERSION": "1.3", "TLS_MAX_VERSION": "1.3",
@@ -642,6 +642,11 @@ spec:
 				g.Expect(report.Status.CertificateInfo.SignatureAlgorithm).To(Equal("ML-DSA-87"))
 				g.Expect(report.Status.CertificateInfo.ChainPQC).To(Equal("Full"))
 				g.Expect(report.Status.OverallKeyStrength).To(Equal("Strong"))
+				// The test server keeps Go's default ML-KEM groups, so a fully PQ
+				// chain plus ML-KEM key exchange is PQCFull.
+				g.Expect(report.Status.PQCReadiness).To(Equal(securityv1alpha1.PQCReadinessPQCFull))
+				g.Expect(report.Status.QuantumReady).To(BeTrue())
+				expectCondition(report, "PQCCompliant", metav1.ConditionTrue, "PQCFull")
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})
 

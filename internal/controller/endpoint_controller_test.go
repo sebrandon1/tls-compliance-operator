@@ -826,6 +826,35 @@ func TestDeterminePQCReadiness(t *testing.T) {
 			expected: securityv1alpha1.PQCReadinessTLS13Capable,
 		},
 		{
+			name: "PQCFull - ML-KEM and a fully PQ certificate chain",
+			result: &tlscheck.TLSCheckResult{
+				SupportsTLS13:    true,
+				MLKEMSupported:   true,
+				NegotiatedCurves: map[string]string{"TLS 1.3": "SecP384r1MLKEM1024"},
+				Certificate:      &tlscheck.CertificateDetails{ChainPQC: tlscheck.ChainPQCFull},
+			},
+			expected: securityv1alpha1.PQCReadinessPQCFull,
+		},
+		{
+			name: "PQCReady - ML-KEM with a partially PQ chain",
+			result: &tlscheck.TLSCheckResult{
+				SupportsTLS13:    true,
+				MLKEMSupported:   true,
+				NegotiatedCurves: map[string]string{"TLS 1.3": "X25519MLKEM768"},
+				Certificate:      &tlscheck.CertificateDetails{ChainPQC: tlscheck.ChainPQCPartial},
+			},
+			expected: securityv1alpha1.PQCReadinessPQCReady,
+		},
+		{
+			name: "TLS13Capable - PQ certificate chain without ML-KEM",
+			result: &tlscheck.TLSCheckResult{
+				SupportsTLS13:    true,
+				NegotiatedCurves: map[string]string{"TLS 1.3": "X25519"},
+				Certificate:      &tlscheck.CertificateDetails{ChainPQC: tlscheck.ChainPQCFull},
+			},
+			expected: securityv1alpha1.PQCReadinessTLS13Capable,
+		},
+		{
 			name: "LegacyTLS - TLS 1.2 only",
 			result: &tlscheck.TLSCheckResult{
 				SupportsTLS12:    true,

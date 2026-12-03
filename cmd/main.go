@@ -256,7 +256,7 @@ func registerOperatorFlags(fs *flag.FlagSet, cfg *operatorConfig) {
 	fs.BoolVar(&cfg.runOnce, "run-once", false,
 		"Perform a single scan of all endpoints and exit (0=compliant, 1=non-compliant, 2=error)")
 	fs.BoolVar(&cfg.requirePQC, "require-pqc", false,
-		"With --run-once, exit 1 unless every scannable endpoint is PQCReady (TLS 1.3 with ML-KEM); unscannable endpoints are skipped")
+		"With --run-once, exit 1 unless every scannable endpoint is PQCReady or PQCFull (TLS 1.3 with ML-KEM); unscannable endpoints are skipped")
 	fs.StringVar(&cfg.expectedGroups, "expected-groups", "",
 		"Comma-separated TLS groups every scannable endpoint must advertise (e.g. X25519MLKEM768,X25519)")
 	fs.StringVar(&cfg.groupsMode, "expected-groups-mode", "contains",

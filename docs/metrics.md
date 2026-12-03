@@ -10,7 +10,7 @@ All metrics use the `tls_compliance_` prefix.
 | `tls_compliance_certificate_chain_trusted` | Gauge | `host`, `port` | 1 when the chain verified against `--ca-cert` roots, 0 when it did not. Absent without `--ca-cert`. Requires `--metrics-per-endpoint`. |
 | `tls_compliance_version_support` | Gauge | `host`, `port`, `version` | TLS version support (1=yes, 0=no). Requires `--metrics-per-endpoint`. |
 | `tls_compliance_forward_secrecy` | Gauge | `host`, `port` | Forward secrecy support (1=all ciphers use ephemeral key exchange, 0=not). Requires `--metrics-per-endpoint`. |
-| `tls_compliance_pqc_readiness` | Gauge | `host`, `port`, `readiness` | Post-quantum cryptography readiness (1=current status). One-hot across: PQCReady, TLS13Capable, LegacyTLS, NoPQC. Requires `--metrics-per-endpoint`. |
+| `tls_compliance_pqc_readiness` | Gauge | `host`, `port`, `readiness` | Post-quantum cryptography readiness (1=current status). One-hot across: PQCFull, PQCReady, TLS13Capable, LegacyTLS, NoPQC. Requires `--metrics-per-endpoint`. |
 | `tls_compliance_profile_compliant` | Gauge | `host`, `port`, `component`, `profile` | Whether the endpoint complies with the component's TLS security profile (1=compliant, 0=not). Requires `--metrics-per-endpoint`. |
 | `tls_compliance_cipher_grade` | Gauge | `host`, `port`, `grade` | Worst cipher suite grade for the endpoint (1=current grade). One-hot across the fixed scale A, B, C, D, F. Requires `--metrics-per-endpoint`. |
 | `tls_compliance_key_strength` | Gauge | `host`, `port`, `strength` | Certificate key strength for the endpoint (1=current grade). One-hot across Strong, Acceptable, Weak, Unknown. Requires `--metrics-per-endpoint`. |
@@ -63,8 +63,8 @@ histogram_quantile(0.95, rate(tls_compliance_check_duration_seconds_bucket[5m]))
 # Endpoints without forward secrecy
 tls_compliance_forward_secrecy == 0
 
-# Count of PQC-ready endpoints
-count(tls_compliance_pqc_readiness{readiness="PQCReady"} == 1)
+# Count of endpoints with a PQ key exchange (PQCReady or PQCFull)
+count(tls_compliance_pqc_readiness{readiness=~"PQCReady|PQCFull"} == 1)
 
 # Endpoints that do not comply with the Intermediate profile
 tls_compliance_profile_compliant{profile="Intermediate"} == 0

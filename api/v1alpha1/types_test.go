@@ -225,3 +225,18 @@ func TestTLSComplianceReportDeepCopyIsIndependent(t *testing.T) {
 		t.Error("DeepCopy() did not isolate nested metadata and status fields")
 	}
 }
+
+func TestPQCReadinessHasPQKeyExchange(t *testing.T) {
+	for _, level := range PQCReadinessLevels {
+		want := level == PQCReadinessPQCFull || level == PQCReadinessPQCReady
+		if got := level.HasPQKeyExchange(); got != want {
+			t.Errorf("%s.HasPQKeyExchange() = %v, want %v", level, got, want)
+		}
+	}
+	if PQCReadiness("").HasPQKeyExchange() {
+		t.Error("empty readiness should not have a PQ key exchange")
+	}
+	if PQCReadinessLevels[0] != PQCReadinessPQCFull {
+		t.Errorf("PQCReadinessLevels must list the best level first, got %s", PQCReadinessLevels[0])
+	}
+}

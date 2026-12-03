@@ -23,12 +23,13 @@ This prevents transient network issues from failing your CI pipeline.
 ### PQC-only gate
 
 `--require-pqc` changes what exit code 1 means: instead of general compliance,
-the scan fails unless every **scannable** endpoint is `PQCReady` (TLS 1.3 with
-hybrid ML-KEM key exchange). It is available on `--run-once` and as a
+the scan fails unless every **scannable** endpoint is `PQCReady` or `PQCFull`
+(TLS 1.3 with ML-KEM key exchange). It is available on `--run-once` and as a
 persistent flag on every `kubectl tlsreport` subcommand.
 
 | Readiness | Result |
 |---|---|
+| `PQCFull` (ML-KEM + PQ certificate chain) | pass |
 | `PQCReady` | pass |
 | `TLS13Capable` (TLS 1.3, no ML-KEM) | fail |
 | `LegacyTLS` (TLS 1.2 or older only) | fail |
@@ -108,7 +109,7 @@ bin/manager --run-once \
 | `--output-format` | `TLS_COMPLIANCE_OUTPUT_FORMAT` | Output format: `csv`, `json`, `yaml`, `junit`, `markdown`, `html`, `sarif` |
 | `--output-file` | `TLS_COMPLIANCE_OUTPUT_FILE` | Path to write results (defaults to stdout) |
 | `--scan-all-ports` | `TLS_COMPLIANCE_SCAN_ALL_PORTS` | Scan all declared TCP container ports on pods, not just known TLS ports |
-| `--require-pqc` | `TLS_COMPLIANCE_REQUIRE_PQC` | Exit 1 unless every scannable endpoint is `PQCReady` (see [PQC-only gate](#pqc-only-gate)) |
+| `--require-pqc` | `TLS_COMPLIANCE_REQUIRE_PQC` | Exit 1 unless every scannable endpoint is `PQCReady` or `PQCFull` (see [PQC-only gate](#pqc-only-gate)) |
 
 In run-once mode, leader election, health probes, and metrics serving are
 automatically disabled since they are not needed for a one-shot scan.
@@ -264,7 +265,7 @@ Running with `SCAN_FORMAT=json` produces an array of report objects:
 
 Key fields for ML-KEM/PQC validation:
 - **`crName`** — TLSComplianceReport resource name
-- **`pqcReadiness`** — `PQCReady`, `TLS13Capable`, `LegacyTLS`, or `NoPQC`
+- **`pqcReadiness`** — `PQCFull`, `PQCReady`, `TLS13Capable`, `LegacyTLS`, or `NoPQC`
 - **`mlkemSupported`** — `true` if active ML-KEM probing confirmed hybrid key exchange
 - **`quantumReady`** — `true` if passive detection found a post-quantum curve
 - **`keyExchangeTypes`** — per-TLS-version negotiated key exchange (e.g., `X25519MLKEM768`)

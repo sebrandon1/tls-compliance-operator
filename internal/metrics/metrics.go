@@ -472,12 +472,7 @@ func RecordVersionSupport(host, port, version string, supported bool) {
 // RecordPQCReadiness records the PQC readiness status for an endpoint.
 // Sets the given readiness level to 1 and all others to 0.
 func RecordPQCReadiness(host, port string, readiness securityv1alpha1.PQCReadiness) {
-	for _, level := range []securityv1alpha1.PQCReadiness{
-		securityv1alpha1.PQCReadinessPQCReady,
-		securityv1alpha1.PQCReadinessTLS13Capable,
-		securityv1alpha1.PQCReadinessLegacyTLS,
-		securityv1alpha1.PQCReadinessNoPQC,
-	} {
+	for _, level := range securityv1alpha1.PQCReadinessLevels {
 		val := float64(0)
 		if level == readiness {
 			val = 1
@@ -600,8 +595,8 @@ func DeleteEndpointMetrics(host, port string) {
 	for _, version := range []string{"ssl3.0", "1.0", "1.1", "1.2", "1.3"} {
 		VersionSupport.DeleteLabelValues(host, port, version)
 	}
-	for _, level := range []string{"PQCReady", "TLS13Capable", "LegacyTLS", "NoPQC"} {
-		PQCReadiness.DeleteLabelValues(host, port, level)
+	for _, level := range securityv1alpha1.PQCReadinessLevels {
+		PQCReadiness.DeleteLabelValues(host, port, string(level))
 	}
 	// The profile label varies with the cluster's configured profile, so match
 	// on host and port rather than enumerating label values.

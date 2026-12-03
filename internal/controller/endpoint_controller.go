@@ -81,6 +81,7 @@ const (
 	EventReasonPolicyExempt         = "PolicyExempt"
 	EventReasonPolicyExemptLapsed   = "PolicyExemptLapsed"
 	EventReasonPQCReady             = "PQCReady"
+	EventReasonPQCFull              = "PQCFull"
 	EventReasonPQCNotReady          = "PQCNotReady"
 	EventReasonKeyStrengthWeak      = "KeyStrengthWeak"
 	EventReasonKeyStrengthRestored  = "KeyStrengthRestored"
@@ -744,7 +745,7 @@ func isQuantumReady(curves map[string]string) bool {
 }
 
 // determinePQCReadiness classifies the post-quantum cryptography readiness of
-// an endpoint based on its TLS version support and negotiated key exchange curves.
+// an endpoint from its TLS versions, key exchange groups and certificate chain.
 func determinePQCReadiness(result *tlscheck.TLSCheckResult) securityv1alpha1.PQCReadiness {
 	if !result.SupportsTLS10 && !result.SupportsTLS11 && !result.SupportsTLS12 && !result.SupportsTLS13 {
 		return securityv1alpha1.PQCReadinessNoPQC
@@ -752,10 +753,13 @@ func determinePQCReadiness(result *tlscheck.TLSCheckResult) securityv1alpha1.PQC
 	if !result.SupportsTLS13 {
 		return securityv1alpha1.PQCReadinessLegacyTLS
 	}
-	if result.MLKEMSupported || isQuantumReady(result.NegotiatedCurves) {
-		return securityv1alpha1.PQCReadinessPQCReady
+	if !result.MLKEMSupported && !isQuantumReady(result.NegotiatedCurves) {
+		return securityv1alpha1.PQCReadinessTLS13Capable
 	}
-	return securityv1alpha1.PQCReadinessTLS13Capable
+	if result.Certificate != nil && result.Certificate.ChainPQC == tlscheck.ChainPQCFull {
+		return securityv1alpha1.PQCReadinessPQCFull
+	}
+	return securityv1alpha1.PQCReadinessPQCReady
 }
 
 // determineKeyStrength assesses the leaf certificate's public key and signature

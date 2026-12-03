@@ -177,7 +177,7 @@ Use --kubeconfig and --context to target a specific cluster.`,
 	rootCmd.PersistentFlags().StringVarP(&filterOpts.Namespace, "namespace", "n", "", "Filter by source namespace")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.Status, "status", "", "Filter by compliance status (e.g. Compliant, NonCompliant)")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.Source, "source", "", "Filter by source kind (e.g. Service, Ingress, Route, Pod)")
-	rootCmd.PersistentFlags().StringVar(&filterOpts.PQCStatus, "pqc-status", "", "Filter by PQC readiness (PQCReady, TLS13Capable, LegacyTLS, NoPQC)")
+	rootCmd.PersistentFlags().StringVar(&filterOpts.PQCStatus, "pqc-status", "", "Filter by PQC readiness (PQCFull, PQCReady, TLS13Capable, LegacyTLS, NoPQC)")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.ExpiresWithin, "expires-within", "", "Show certs expiring within duration (e.g. 30d, 7d, 90d)")
 	rootCmd.PersistentFlags().BoolVar(&filterOpts.Expired, "expired", false, "Show only expired certificates")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.Issuer, "cert-issuer", "", "Filter by certificate issuer (substring match)")
@@ -193,7 +193,7 @@ Use --kubeconfig and --context to target a specific cluster.`,
 	rootCmd.PersistentFlags().BoolVar(&failOnNonCompliant, "fail-on-non-compliant", false,
 		"Exit with code 1 if any non-compliant endpoints are found (NonCompliant, NoTLS, PlaintextHTTP)")
 	rootCmd.PersistentFlags().BoolVar(&requirePQC, "require-pqc", false,
-		"Exit with code 1 unless every scannable endpoint is PQCReady (TLS 1.3 with ML-KEM); unscannable endpoints are skipped")
+		"Exit with code 1 unless every scannable endpoint is PQCReady or PQCFull (TLS 1.3 with ML-KEM); unscannable endpoints are skipped")
 	rootCmd.PersistentFlags().StringVar(&expectedGroups, "expected-groups", "",
 		"Comma-separated TLS groups the endpoints must advertise (e.g. X25519MLKEM768,X25519)")
 	rootCmd.PersistentFlags().StringVar(&groupsMode, "expected-groups-mode", "contains",
@@ -270,12 +270,11 @@ func registerFlagCompletions(rootCmd *cobra.Command) {
 		}, cobra.ShellCompDirectiveNoFileComp
 	})
 	_ = rootCmd.RegisterFlagCompletionFunc("pqc-status", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
-		return []string{
-			string(securityv1alpha1.PQCReadinessPQCReady),
-			string(securityv1alpha1.PQCReadinessTLS13Capable),
-			string(securityv1alpha1.PQCReadinessLegacyTLS),
-			string(securityv1alpha1.PQCReadinessNoPQC),
-		}, cobra.ShellCompDirectiveNoFileComp
+		levels := make([]string, 0, len(securityv1alpha1.PQCReadinessLevels))
+		for _, level := range securityv1alpha1.PQCReadinessLevels {
+			levels = append(levels, string(level))
+		}
+		return levels, cobra.ShellCompDirectiveNoFileComp
 	})
 	_ = rootCmd.RegisterFlagCompletionFunc("sort-by", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"host", "port", "compliance", "expiry", "grade", "pqc"}, cobra.ShellCompDirectiveNoFileComp
