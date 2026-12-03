@@ -79,3 +79,48 @@ func TestApplyCheckResult_PQGroupFields(t *testing.T) {
 			got.Status.PQCKeyExchangeGroups, got.Status.PQCPreferred)
 	}
 }
+
+func TestApplyCheckResult_PQCertificateFields(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme()
+	crName := "test-pq-cert"
+	cr := &securityv1alpha1.TLSComplianceReport{
+		ObjectMeta: metav1.ObjectMeta{Name: crName},
+		Spec: securityv1alpha1.TLSComplianceReportSpec{
+			Host:       "example.com",
+			Port:       443,
+			SourceKind: securityv1alpha1.SourceKindService,
+		},
+	}
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
+	r := &EndpointReconciler{Client: cl, Scheme: scheme}
+
+	r.applyCheckResult(ctx, crName, "example.com", 443, &tlscheck.TLSCheckResult{
+		SupportsTLS13: true,
+		Certificate: &tlscheck.CertificateDetails{
+			PublicKeyAlgorithm:       "ML-DSA-87",
+			SignatureAlgorithm:       "ML-DSA-87",
+			ChainLength:              2,
+			ChainPQC:                 tlscheck.ChainPQCFull,
+			ChainSignatureAlgorithms: []string{"ML-DSA-87", "ML-DSA-87"},
+		},
+	}, nil)
+
+	var got securityv1alpha1.TLSComplianceReport
+	if err := cl.Get(ctx, types.NamespacedName{Name: crName}, &got); err != nil {
+		t.Fatalf("get report: %v", err)
+	}
+	info := got.Status.CertificateInfo
+	if info == nil {
+		t.Fatal("expected CertificateInfo")
+	}
+	if info.ChainPQC != "Full" {
+		t.Errorf("ChainPQC = %q, want Full", info.ChainPQC)
+	}
+	if !slices.Equal(info.ChainSignatureAlgorithms, []string{"ML-DSA-87", "ML-DSA-87"}) {
+		t.Errorf("ChainSignatureAlgorithms = %v", info.ChainSignatureAlgorithms)
+	}
+	if got.Status.OverallKeyStrength != string(tlscheck.KeyStrengthStrong) {
+		t.Errorf("OverallKeyStrength = %q, want Strong", got.Status.OverallKeyStrength)
+	}
+}

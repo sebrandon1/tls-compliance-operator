@@ -417,11 +417,7 @@ func (c *TLSChecker) tryTLSVersion(
 		curve = state.CurveID.String()
 	}
 
-	var certDetails *CertificateDetails
-	if len(state.PeerCertificates) > 0 {
-		certDetails = ParseCertificate(state.PeerCertificates[0], serverName)
-		certDetails.ChainLength = len(state.PeerCertificates)
-	}
+	certDetails := parsePeerChain(state.PeerCertificates, serverName)
 
 	return true, state.CipherSuite, cipherSuiteName, curve, state.NegotiatedProtocol, certDetails, state.PeerCertificates, nil
 }

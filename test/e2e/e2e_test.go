@@ -625,6 +625,26 @@ spec:
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})
 
+		It("should report a fully post-quantum ML-DSA-87 certificate chain", func() {
+			name := "test-mldsa-cert"
+			deployTestServerIn(testNS, name, 8443, map[string]string{
+				"TLS_MIN_VERSION": "1.3", "TLS_MAX_VERSION": "1.3",
+				"CERT_KEY_TYPE": "mldsa87",
+			})
+			createTestServiceIn(testNS, name, 8443)
+			waitForPodRunningIn(testNS, name)
+			DeferCleanup(func() { deletePodAndService(testNS, name) })
+
+			Eventually(func(g Gomega) {
+				report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, name, 8443)
+				g.Expect(report.Status.CertificateInfo).NotTo(BeNil())
+				g.Expect(report.Status.CertificateInfo.PublicKeyAlgorithm).To(Equal("ML-DSA-87"))
+				g.Expect(report.Status.CertificateInfo.SignatureAlgorithm).To(Equal("ML-DSA-87"))
+				g.Expect(report.Status.CertificateInfo.ChainPQC).To(Equal("Full"))
+				g.Expect(report.Status.OverallKeyStrength).To(Equal("Strong"))
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+		})
+
 		It("should report TLS13Capable and mlkemSupported=false when ML-KEM is disabled", func() {
 			name := "test-mlkem-disabled"
 			deployTestServerIn(testNS, name, 8443, map[string]string{

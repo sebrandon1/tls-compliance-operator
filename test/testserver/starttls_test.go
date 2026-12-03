@@ -19,6 +19,7 @@ package main
 import (
 	"bufio"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -394,5 +395,24 @@ func TestBuildTLSConfig_InvalidKexGroups(t *testing.T) {
 	_, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", kexGroups: "X448"})
 	if err == nil {
 		t.Fatal("buildTLSConfig() expected an error for an unknown KEX_GROUPS entry")
+	}
+}
+
+func TestBuildTLSConfig_MLDSACertificate(t *testing.T) {
+	for _, keyType := range []string{"mldsa44", "mldsa65", "mldsa87"} {
+		cfg, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", certKeyType: keyType})
+		if err != nil {
+			t.Fatalf("buildTLSConfig(%s) error = %v", keyType, err)
+		}
+		cert, err := x509.ParseCertificate(cfg.Certificates[0].Certificate[0])
+		if err != nil {
+			t.Fatalf("parse %s certificate: %v", keyType, err)
+		}
+		if cert.PublicKeyAlgorithm != x509.MLDSA {
+			t.Errorf("%s: PublicKeyAlgorithm = %v, want ML-DSA", keyType, cert.PublicKeyAlgorithm)
+		}
+	}
+	if _, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", certKeyType: "rsa512"}); err == nil {
+		t.Error("buildTLSConfig() expected an error for an unknown CERT_KEY_TYPE")
 	}
 }

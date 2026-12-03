@@ -111,14 +111,37 @@ it. The `CertificateKeyStrength` condition reflects the leaf certificate only.
 
 | `overallKeyStrength` | Meaning |
 |----------------------|---------|
-| **Strong** | RSA ≥ 3072 bits, ECDSA ≥ 256 bits, or Ed25519 |
-| **Acceptable** | RSA 2048 bits — reported, but not a finding |
+| **Strong** | RSA ≥ 3072 bits, ECDSA ≥ 256 bits, Ed25519, or a post-quantum key of NIST category 3+ (ML-DSA-65/87, SLH-DSA-192/256) |
+| **Acceptable** | RSA 2048 bits or ML-DSA-44 / SLH-DSA-128 — reported, but not a finding |
 | **Weak** | RSA < 2048 bits, ECDSA < 256 bits, or an MD5/SHA-1 certificate signature |
 | **Unknown** | No certificate parsed, or an unsupported key algorithm |
 
 RSA-2048 is deliberately **not** flagged: no public break exists, and the
 recommendation is to retire keys below 2048 bits. Intermediate and root
 certificates are not assessed.
+
+### Post-Quantum Certificates
+
+`certificateInfo.chainPQC` classifies the chain the server presented:
+
+| `chainPQC` | Meaning |
+|------------|---------|
+| **Full** | The leaf key and every presented signature are ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) |
+| **Partial** | Some are post-quantum, e.g. a classical leaf issued by an ML-DSA intermediate |
+| **None** | Classical algorithms only |
+
+`certificateInfo.chainSignatureAlgorithms` lists each presented certificate's
+signature algorithm, leaf first. Public key and signature names include the
+parameter set (`ML-DSA-65`, `SLH-DSA-SHA2-128s`). SLH-DSA is identified by OID
+because Go's `crypto/x509` does not parse it.
+
+Detection reads the certificate the server chooses to present. A server holding
+both a classical and an ML-DSA certificate picks one from the client's
+`signature_algorithms`; Go's client offers ML-DSA but has no option to offer it
+alone, so such a server may be reported with its classical certificate. A
+server whose leaf key is SLH-DSA cannot complete a handshake with Go's TLS
+client, so its TLS details are not reported; SLH-DSA is still recognized when
+it signs an intermediate or a classical leaf.
 
 ---
 

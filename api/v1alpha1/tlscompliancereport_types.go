@@ -141,13 +141,15 @@ type CertificateInfo struct {
 	// ChainLength is the number of certificates in the peer certificate chain
 	// +optional
 	ChainLength int `json:"chainLength,omitempty"`
-	// PublicKeyAlgorithm is the certificate's public key algorithm (e.g. RSA, ECDSA, Ed25519)
+	// PublicKeyAlgorithm is the certificate's public key algorithm (e.g. RSA,
+	// ECDSA, Ed25519, or a post-quantum parameter set such as ML-DSA-65)
 	// +optional
 	PublicKeyAlgorithm string `json:"publicKeyAlgorithm,omitempty"`
 	// PublicKeyBits is the size of the public key in bits
 	// +optional
 	PublicKeyBits int `json:"publicKeyBits,omitempty"`
-	// SignatureAlgorithm is the algorithm used to sign the certificate (e.g. SHA256-RSA, ECDSA-SHA256)
+	// SignatureAlgorithm is the algorithm used to sign the certificate (e.g.
+	// SHA256-RSA, ECDSA-SHA256, ML-DSA-87, SLH-DSA-SHA2-128s)
 	// +optional
 	SignatureAlgorithm string `json:"signatureAlgorithm,omitempty"`
 	// SerialNumber is the certificate serial number in lowercase hex
@@ -166,6 +168,16 @@ type CertificateInfo struct {
 	// TrustError explains why certificate chain verification failed
 	// +optional
 	TrustError string `json:"trustError,omitempty"`
+	// ChainPQC classifies the presented chain's use of post-quantum signatures:
+	// Full (leaf key and every signature are ML-DSA or SLH-DSA), Partial (some
+	// are), or None (classical only)
+	// +kubebuilder:validation:Enum=Full;Partial;None
+	// +optional
+	ChainPQC string `json:"chainPQC,omitempty"`
+	// ChainSignatureAlgorithms lists the signature algorithm of each presented
+	// certificate, leaf first (e.g. ML-DSA-65, SHA256-RSA)
+	// +optional
+	ChainSignatureAlgorithms []string `json:"chainSignatureAlgorithms,omitempty"`
 }
 
 // TLSProfileComplianceResult contains the result of checking an endpoint

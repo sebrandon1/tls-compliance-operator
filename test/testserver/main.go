@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -82,6 +83,7 @@ type config struct {
 	mtlsRequired     bool
 	disableMLKEM     bool
 	kexGroups        string
+	certKeyType      string
 	port             int
 	listenAddr       string
 	certExpired      bool
@@ -97,6 +99,7 @@ func loadConfig() config {
 		mtlsRequired:     envOrDefault("MTLS_REQUIRED", "false") == "true",
 		disableMLKEM:     envOrDefault("DISABLE_MLKEM", "false") == "true",
 		kexGroups:        os.Getenv("KEX_GROUPS"),
+		certKeyType:      envOrDefault("CERT_KEY_TYPE", "ecdsa"),
 		certExpired:      envOrDefault("CERT_EXPIRED", "false") == "true",
 		certCN:           envOrDefault("CERT_CN", "tls-test-server"),
 		starttlsProtocol: envOrDefault("STARTTLS_PROTOCOL", ""),
@@ -264,6 +267,13 @@ func generateSelfSignedCert(cfg config) (tls.Certificate, error) {
 		}
 	}
 
+	if params, ok := mldsaKeyTypes[cfg.certKeyType]; ok {
+		return selfSignedMLDSA(template, params)
+	}
+	if cfg.certKeyType != "" && cfg.certKeyType != "ecdsa" {
+		return tls.Certificate{}, fmt.Errorf("unknown CERT_KEY_TYPE: %s", cfg.certKeyType)
+	}
+
 	certDER, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
 		return tls.Certificate{}, err
@@ -318,4 +328,27 @@ func parseKexGroups(value string) ([]tls.CurveID, error) {
 		return nil, fmt.Errorf("KEX_GROUPS is set but lists no groups")
 	}
 	return curves, nil
+}
+
+// mldsaKeyTypes maps CERT_KEY_TYPE values to ML-DSA parameter sets.
+var mldsaKeyTypes = map[string]func() mldsa.Parameters{
+	"mldsa44": mldsa.MLDSA44,
+	"mldsa65": mldsa.MLDSA65,
+	"mldsa87": mldsa.MLDSA87,
+}
+
+// selfSignedMLDSA issues a self-signed certificate for template with a fresh
+// ML-DSA key, so the whole presented chain is post-quantum.
+func selfSignedMLDSA(template *x509.Certificate, params func() mldsa.Parameters) (tls.Certificate, error) {
+	key, err := mldsa.GenerateKey(params())
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("generating ML-DSA key: %w", err)
+	}
+	// ML-DSA keys sign; they cannot encipher keys.
+	template.KeyUsage = x509.KeyUsageDigitalSignature
+	certDER, err := x509.CreateCertificate(rand.Reader, template, template, key.PublicKey(), key)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("creating ML-DSA certificate: %w", err)
+	}
+	return tls.Certificate{Certificate: [][]byte{certDER}, PrivateKey: key}, nil
 }
