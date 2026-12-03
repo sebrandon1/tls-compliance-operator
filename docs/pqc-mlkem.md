@@ -243,6 +243,41 @@ count(tls_compliance_pqc_readiness{readiness="PQCFull"} == 1)
 count(tls_compliance_pqc_readiness{readiness="TLS13Capable"} == 1)
 ```
 
+## CNSA 2.0 Policy
+
+`--pqc-policy=cnsa2` grades every scanned endpoint against NSA's Commercial
+National Security Algorithm Suite 2.0 for TLS and records the result in
+`status.pqcPolicy` and the `PQCPolicyCompliant` condition:
+
+| Requirement | CNSA 2.0 | Missing it means |
+|---|---|---|
+| Protocol | TLS 1.3 only | NonCompliant |
+| Key exchange | `SecP384r1MLKEM1024` or `MLKEM1024` (ML-KEM-1024) | NonCompliant (PQ key establishment due by 2030) |
+| Certificate | ML-DSA-87 leaf and ML-DSA-87 signatures across the chain | Transitional with an RSA-3072+ or ECDSA P-384 leaf (accepted stopgap), otherwise NonCompliant (PQ signatures due by 2031) |
+
+| `status.pqcPolicy.status` | Meaning |
+|---|---|
+| **Compliant** | Every requirement is met |
+| **Transitional** | TLS 1.3 only and ML-KEM-1024 key exchange, but a classical stopgap certificate |
+| **NonCompliant** | At least one requirement is unmet with no accepted stopgap |
+
+`status.pqcPolicy.reasons` lists every unmet requirement and the deadline it
+misses. For example, a stock OpenShift endpoint reports:
+
+```yaml
+pqcPolicy:
+  policy: cnsa2
+  status: NonCompliant
+  reasons:
+  - "TLS 1.2 or older is also offered; CNSA 2.0 requires TLS 1.3 only"
+  - "no ML-KEM-1024 key exchange (accepted: X25519MLKEM768); CNSA 2.0 requires SecP384r1MLKEM1024 or MLKEM1024, PQ key establishment due by 2030"
+  - "leaf key is RSA-2048; CNSA 2.0 requires ML-DSA-87 (RSA-3072+ or ECDSA P-384 only as a stopgap), PQ signatures due by 2031"
+```
+
+TLS 1.3 cipher suites are not graded. CNSA 2.0 calls for AES-256-GCM, but Go's
+TLS client cannot restrict TLS 1.3 cipher suites, so the operator cannot probe
+for it.
+
 ## Kubernetes Events
 
 The operator emits events when PQC readiness changes:

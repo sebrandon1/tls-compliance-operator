@@ -61,6 +61,7 @@ import (
 	"github.com/sebrandon1/tls-compliance-operator/pkg/export"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/fips"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/policy"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlsprofile"
 	// +kubebuilder:scaffold:imports
@@ -130,6 +131,7 @@ type operatorConfig struct {
 	runOnce                bool
 	dryRun                 bool
 	requirePQC             bool
+	pqcPolicy              string
 	expectedGroups         string
 	groupsMode             string
 	failOnGroupMismatch    bool
@@ -257,6 +259,8 @@ func registerOperatorFlags(fs *flag.FlagSet, cfg *operatorConfig) {
 		"Perform a single scan of all endpoints and exit (0=compliant, 1=non-compliant, 2=error)")
 	fs.BoolVar(&cfg.requirePQC, "require-pqc", false,
 		"With --run-once, exit 1 unless every scannable endpoint is PQCReady or PQCFull (TLS 1.3 with ML-KEM); unscannable endpoints are skipped")
+	fs.StringVar(&cfg.pqcPolicy, "pqc-policy", "none",
+		"Post-quantum policy to grade each report against: none or cnsa2 (NSA CNSA 2.0: TLS 1.3 only, ML-KEM-1024, ML-DSA-87)")
 	fs.StringVar(&cfg.expectedGroups, "expected-groups", "",
 		"Comma-separated TLS groups every scannable endpoint must advertise (e.g. X25519MLKEM768,X25519)")
 	fs.StringVar(&cfg.groupsMode, "expected-groups-mode", "contains",
@@ -375,6 +379,11 @@ func validateConfig(cfg *operatorConfig) {
 			"end", cfg.scanWindowEnd,
 			"timezone", cfg.scanWindowTimezone,
 		)
+	}
+
+	if _, err := pqcpolicy.ParsePolicy(cfg.pqcPolicy); err != nil {
+		setupLog.Error(err, "invalid --pqc-policy")
+		os.Exit(1)
 	}
 
 	if _, err := export.ParseGroupsMode(cfg.groupsMode); err != nil {
@@ -794,6 +803,7 @@ func setupManager(ctx context.Context, cfg *operatorConfig) (ctrl.Manager, *cont
 		ReportRetentionDays:    cfg.reportRetentionDays,
 		MaxHistoryEntries:      cfg.maxHistoryEntries,
 		FIPSEnabled:            fipsEnabled,
+		PQCPolicy:              validatedPQCPolicy(cfg.pqcPolicy),
 		NamespaceRateLimiters:  nsLimiters,
 		DefaultNamespaceRate:   defaultNSLimiter,
 		ManagerCtx:             ctx,
@@ -1054,6 +1064,7 @@ var envFlagMapping = []struct {
 	{"TLS_COMPLIANCE_REQUIRE_PQC", "require-pqc"},
 	{"TLS_COMPLIANCE_EXPECTED_GROUPS", "expected-groups"},
 	{"TLS_COMPLIANCE_EXPECTED_GROUPS_MODE", "expected-groups-mode"},
+	{"TLS_COMPLIANCE_PQC_POLICY", "pqc-policy"},
 	{"TLS_COMPLIANCE_FAIL_ON_GROUP_MISMATCH", "fail-on-group-mismatch"},
 	{"TLS_COMPLIANCE_OUTPUT_FORMAT", "output-format"},
 	{"TLS_COMPLIANCE_OUTPUT_FILE", "output-file"},
@@ -1284,4 +1295,11 @@ func (p *policyReloader) apply(obj interface{}) {
 		p.log.Info("policy warning", "warning", warning)
 	}
 	p.log.Info("policy reloaded", "configMap", p.key.String())
+}
+
+// validatedPQCPolicy returns the policy for a --pqc-policy value already
+// validated at startup.
+func validatedPQCPolicy(value string) pqcpolicy.Policy {
+	policy, _ := pqcpolicy.ParsePolicy(value)
+	return policy
 }

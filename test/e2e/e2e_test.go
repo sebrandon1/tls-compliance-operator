@@ -650,6 +650,49 @@ spec:
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})
 
+		It("should grade endpoints against CNSA 2.0 with --pqc-policy=cnsa2", func() {
+			By("enabling --pqc-policy=cnsa2 on the operator")
+			addManagerArg("--pqc-policy=cnsa2")
+			DeferCleanup(func() { removeManagerArg("--pqc-policy=cnsa2") })
+
+			compliant := "test-cnsa2-compliant"
+			deployTestServerIn(testNS, compliant, 8443, map[string]string{
+				"TLS_MIN_VERSION": "1.3", "TLS_MAX_VERSION": "1.3",
+				"KEX_GROUPS":    "SecP384r1MLKEM1024,MLKEM1024",
+				"CERT_KEY_TYPE": "mldsa87",
+			})
+			createTestServiceIn(testNS, compliant, 8443)
+			nonCompliant := "test-cnsa2-noncompliant"
+			deployTestServerIn(testNS, nonCompliant, 8443, map[string]string{
+				"TLS_MIN_VERSION": "1.2", "TLS_MAX_VERSION": "1.3",
+				"KEX_GROUPS": "X25519MLKEM768,X25519",
+			})
+			createTestServiceIn(testNS, nonCompliant, 8443)
+			waitForPodRunningIn(testNS, compliant)
+			waitForPodRunningIn(testNS, nonCompliant)
+			DeferCleanup(func() {
+				deletePodAndService(testNS, compliant)
+				deletePodAndService(testNS, nonCompliant)
+			})
+
+			Eventually(func(g Gomega) {
+				report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, compliant, 8443)
+				g.Expect(report.Status.PQCPolicy).NotTo(BeNil())
+				g.Expect(report.Status.PQCPolicy.Policy).To(Equal("cnsa2"))
+				g.Expect(report.Status.PQCPolicy.Status).To(Equal("Compliant"), "reasons: %v", report.Status.PQCPolicy.Reasons)
+				expectCondition(report, "PQCPolicyCompliant", metav1.ConditionTrue, "Compliant")
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+
+			Eventually(func(g Gomega) {
+				report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, nonCompliant, 8443)
+				g.Expect(report.Status.PQCPolicy).NotTo(BeNil())
+				g.Expect(report.Status.PQCPolicy.Status).To(Equal("NonCompliant"))
+				g.Expect(report.Status.PQCPolicy.Reasons).To(ContainElement(ContainSubstring("TLS 1.2 or older is also offered")))
+				g.Expect(report.Status.PQCPolicy.Reasons).To(ContainElement(ContainSubstring("no ML-KEM-1024 key exchange")))
+				expectCondition(report, "PQCPolicyCompliant", metav1.ConditionFalse, "NonCompliant")
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+		})
+
 		It("should report TLS13Capable and mlkemSupported=false when ML-KEM is disabled", func() {
 			name := "test-mlkem-disabled"
 			deployTestServerIn(testNS, name, 8443, map[string]string{

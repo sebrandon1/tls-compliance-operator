@@ -35,6 +35,7 @@ import (
 	"github.com/sebrandon1/tls-compliance-operator/internal/metrics"
 	"github.com/sebrandon1/tls-compliance-operator/internal/notify"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/policy"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlsprofile"
 )
@@ -117,6 +118,9 @@ func (r *EndpointReconciler) recordCheckMetrics(ctx context.Context, crName, hos
 func complianceStatusChanged(oldStatus, newStatus securityv1alpha1.ComplianceStatus) bool {
 	return oldStatus != "" && oldStatus != securityv1alpha1.ComplianceStatusPending && oldStatus != newStatus
 }
+
+// pqcPolicyConditionType is the condition set when --pqc-policy is configured.
+const pqcPolicyConditionType = "PQCPolicyCompliant"
 
 // pqGroupsSuffix names the post-quantum groups the endpoint accepted, e.g.
 // " (X25519MLKEM768, MLKEM1024)", or returns "" when none were enumerated.
@@ -530,6 +534,24 @@ func (r *EndpointReconciler) updateConditions(cr *securityv1alpha1.TLSCompliance
 	}
 
 	apimeta.SetStatusCondition(&cr.Status.Conditions, pqcCondition)
+
+	if cr.Status.PQCPolicy == nil {
+		apimeta.RemoveStatusCondition(&cr.Status.Conditions, pqcPolicyConditionType)
+	} else {
+		policyCondition := metav1.Condition{
+			Type:               pqcPolicyConditionType,
+			Status:             metav1.ConditionFalse,
+			Reason:             cr.Status.PQCPolicy.Status,
+			ObservedGeneration: cr.Generation,
+			LastTransitionTime: now,
+			Message:            strings.Join(cr.Status.PQCPolicy.Reasons, "; "),
+		}
+		if cr.Status.PQCPolicy.Status == string(pqcpolicy.StatusCompliant) {
+			policyCondition.Status = metav1.ConditionTrue
+			policyCondition.Message = "Endpoint meets the " + cr.Status.PQCPolicy.Policy + " post-quantum policy"
+		}
+		apimeta.SetStatusCondition(&cr.Status.Conditions, policyCondition)
+	}
 
 	if r.ProfileFetcher != nil {
 		profileCondition := metav1.Condition{

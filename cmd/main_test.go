@@ -34,6 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/sebrandon1/tls-compliance-operator/pkg/policy"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
 )
@@ -1336,5 +1337,37 @@ func TestPolicyReloader_ZeroValueStartsEmpty(t *testing.T) {
 
 	if got := reloader.store.Match(policy.Target{Namespace: "prod"}); got != policy.DefaultProfile {
 		t.Errorf("Match() = %q, want the default profile for an empty document", got)
+	}
+}
+
+func TestValidatedPQCPolicy(t *testing.T) {
+	tests := map[string]pqcpolicy.Policy{
+		"":      pqcpolicy.PolicyNone,
+		"none":  pqcpolicy.PolicyNone,
+		"cnsa2": pqcpolicy.PolicyCNSA2,
+		"CNSA2": pqcpolicy.PolicyCNSA2,
+	}
+	for in, want := range tests {
+		if got := validatedPQCPolicy(in); got != want {
+			t.Errorf("validatedPQCPolicy(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPQCPolicyEnvVar(t *testing.T) {
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	cfg := &operatorConfig{}
+	registerOperatorFlags(fs, cfg)
+	if err := fs.Parse(nil); err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	resolveEnvConfig(fs, func(key string) (string, bool) {
+		if key == "TLS_COMPLIANCE_PQC_POLICY" {
+			return "cnsa2", true
+		}
+		return "", false
+	})
+	if cfg.pqcPolicy != "cnsa2" {
+		t.Errorf("pqcPolicy = %q, want cnsa2 from TLS_COMPLIANCE_PQC_POLICY", cfg.pqcPolicy)
 	}
 }

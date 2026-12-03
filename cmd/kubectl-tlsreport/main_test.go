@@ -3143,3 +3143,32 @@ func TestPrintReportDetail_PQCertificate(t *testing.T) {
 		t.Error("expected no bit count for a post-quantum key")
 	}
 }
+
+func TestPrintReportDetail_PQCPolicy(t *testing.T) {
+	report := securityv1alpha1.TLSComplianceReport{}
+	report.Name = "test-report"
+	report.Spec.Host = "example.com"
+	report.Spec.Port = 443
+	report.Status.PQCPolicy = &securityv1alpha1.PQCPolicyResult{
+		Policy:  "cnsa2",
+		Status:  "Transitional",
+		Reasons: []string{"leaf key is RSA-4096, accepted only as a stopgap"},
+	}
+
+	output := captureStdout(t, func() {
+		_ = printReportDetail(&report)
+	})
+	for _, want := range []string{
+		"PQC Policy:       cnsa2 Transitional",
+		"    - leaf key is RSA-4096, accepted only as a stopgap",
+	} {
+		if !strings.Contains(output, want) {
+			t.Errorf("expected %q in output:\n%s", want, output)
+		}
+	}
+
+	report.Status.PQCPolicy = nil
+	if output := captureStdout(t, func() { _ = printReportDetail(&report) }); strings.Contains(output, "PQC Policy:") {
+		t.Error("expected no PQC Policy line when no policy is configured")
+	}
+}

@@ -219,11 +219,6 @@ func generateCA(cn string) (*caBundle, error) {
 }
 
 func generateSelfSignedCert(cfg config) (tls.Certificate, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-
 	sans := []string{
 		"localhost",
 		"*.parity-test.svc.cluster.local",
@@ -270,8 +265,13 @@ func generateSelfSignedCert(cfg config) (tls.Certificate, error) {
 	if params, ok := mldsaKeyTypes[cfg.certKeyType]; ok {
 		return selfSignedMLDSA(template, params)
 	}
-	if cfg.certKeyType != "" && cfg.certKeyType != "ecdsa" {
+	curve, ok := ecdsaKeyTypes[cfg.certKeyType]
+	if !ok {
 		return tls.Certificate{}, fmt.Errorf("unknown CERT_KEY_TYPE: %s", cfg.certKeyType)
+	}
+	key, err := ecdsa.GenerateKey(curve(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, err
 	}
 
 	certDER, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -328,6 +328,14 @@ func parseKexGroups(value string) ([]tls.CurveID, error) {
 		return nil, fmt.Errorf("KEX_GROUPS is set but lists no groups")
 	}
 	return curves, nil
+}
+
+// ecdsaKeyTypes maps CERT_KEY_TYPE values to ECDSA curves. An empty value is
+// the default P-256.
+var ecdsaKeyTypes = map[string]func() elliptic.Curve{
+	"":           elliptic.P256,
+	"ecdsa":      elliptic.P256,
+	"ecdsa-p384": elliptic.P384,
 }
 
 // mldsaKeyTypes maps CERT_KEY_TYPE values to ML-DSA parameter sets.
