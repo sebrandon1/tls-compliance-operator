@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 )
 
@@ -53,6 +54,7 @@ const (
 	sarifRuleNoForwardSecrecy     = "tls-no-forward-secrecy"
 	sarifRulePQCNotReady          = "tls-pqc-not-ready"
 	sarifRuleWeakKey              = "tls-weak-key"
+	sarifRulePQCPolicy            = "tls-pqc-policy"
 )
 
 // sarifCertExpiryWarningDays mirrors the certificate expiry horizon used for
@@ -189,6 +191,13 @@ var sarifRules = []sarifRule{
 		DefaultConfig:    sarifConfig{Level: "note"},
 	},
 	{
+		ID:               sarifRulePQCPolicy,
+		ShortDescription: sarifMessage{Text: "Endpoint does not meet the configured post-quantum policy"},
+		FullDescription:  sarifMessage{Text: "The endpoint was graded against --pqc-policy (e.g. CNSA 2.0). NonCompliant is a warning; Transitional (PQ key exchange with a classical stopgap certificate) is a note."},
+		HelpURI:          sarifHelpURI,
+		DefaultConfig:    sarifConfig{Level: "warning"},
+	},
+	{
 		ID:               sarifRuleWeakKey,
 		ShortDescription: sarifMessage{Text: "Endpoint certificate uses a weak key or signature algorithm"},
 		FullDescription:  sarifMessage{Text: "The leaf certificate uses RSA below 2048 bits, ECDSA below 256 bits, or an MD5/SHA-1 signature. RSA 2048 is reported as acceptable and not flagged by this rule."},
@@ -251,6 +260,7 @@ func reportToSARIFResults(r *securityv1alpha1.TLSComplianceReport) []sarifResult
 
 	results = append(results, sarifCertificateResults(r, endpoint)...)
 	results = append(results, sarifCipherResults(r, endpoint)...)
+	results = append(results, sarifPQCPolicyResults(r, endpoint)...)
 	return results
 }
 
@@ -317,6 +327,29 @@ func sarifCipherResults(r *securityv1alpha1.TLSComplianceReport, endpoint string
 			fmt.Sprintf("%s: PQC readiness is %s", endpoint, r.Status.PQCReadiness)))
 	}
 	return results
+}
+
+// sarifPQCPolicyResults emits a finding when the endpoint is graded below
+// Compliant under the configured post-quantum policy.
+func sarifPQCPolicyResults(r *securityv1alpha1.TLSComplianceReport, endpoint string) []sarifResult {
+	p := r.Status.PQCPolicy
+	if p == nil {
+		return nil
+	}
+	var level string
+	switch pqcpolicy.Status(p.Status) {
+	case pqcpolicy.StatusNonCompliant:
+		level = "warning"
+	case pqcpolicy.StatusTransitional:
+		level = "note"
+	default:
+		return nil
+	}
+	message := fmt.Sprintf("%s: %s %s", endpoint, p.Policy, p.Status)
+	if len(p.Reasons) > 0 {
+		message += ": " + strings.Join(p.Reasons, "; ")
+	}
+	return []sarifResult{newSARIFResult(r, endpoint, sarifRulePQCPolicy, level, message)}
 }
 
 // newSARIFResult builds one result pointing at the endpoint's artifact URI.

@@ -10,6 +10,8 @@ All metrics use the `tls_compliance_` prefix.
 | `tls_compliance_certificate_chain_trusted` | Gauge | `host`, `port` | 1 when the chain verified against `--ca-cert` roots, 0 when it did not. Absent without `--ca-cert`. Requires `--metrics-per-endpoint`. |
 | `tls_compliance_version_support` | Gauge | `host`, `port`, `version` | TLS version support (1=yes, 0=no). Requires `--metrics-per-endpoint`. |
 | `tls_compliance_forward_secrecy` | Gauge | `host`, `port` | Forward secrecy support (1=all ciphers use ephemeral key exchange, 0=not). Requires `--metrics-per-endpoint`. |
+| `tls_compliance_pqc_key_exchange_group` | Gauge | `host`, `port`, `group` | 1 for each post-quantum key exchange group the endpoint accepts (e.g. `X25519MLKEM768`, `SecP384r1MLKEM1024`, `MLKEM1024`). Groups the endpoint does not accept have no series. Requires `--metrics-per-endpoint`. |
+| `tls_compliance_pqc_policy_status` | Gauge | `host`, `port`, `policy`, `status` | Grade under `--pqc-policy` (1=current status). One-hot across: Compliant, Transitional, NonCompliant. Absent when `--pqc-policy=none`. Requires `--metrics-per-endpoint`. |
 | `tls_compliance_pqc_readiness` | Gauge | `host`, `port`, `readiness` | Post-quantum cryptography readiness (1=current status). One-hot across: PQCFull, PQCReady, TLS13Capable, LegacyTLS, NoPQC. Requires `--metrics-per-endpoint`. |
 | `tls_compliance_profile_compliant` | Gauge | `host`, `port`, `component`, `profile` | Whether the endpoint complies with the component's TLS security profile (1=compliant, 0=not). Requires `--metrics-per-endpoint`. |
 | `tls_compliance_cipher_grade` | Gauge | `host`, `port`, `grade` | Worst cipher suite grade for the endpoint (1=current grade). One-hot across the fixed scale A, B, C, D, F. Requires `--metrics-per-endpoint`. |
@@ -36,7 +38,7 @@ All metrics use the `tls_compliance_` prefix.
 | `tls_compliance_endpoints_discovered_total` | Counter | `source_kind`, `namespace` | Endpoints discovered by source kind and namespace |
 | `tls_compliance_notifications_total` | Counter | `result` | Webhook delivery attempts by result (`success`, `error`) |
 
-Per-endpoint series (`tls_compliance_certificate_expiry_days`, `tls_compliance_version_support`, `tls_compliance_forward_secrecy`, `tls_compliance_pqc_readiness`, `tls_compliance_profile_compliant`, `tls_compliance_cipher_grade`, `tls_compliance_key_strength`) are emitted only when `--metrics-per-endpoint=true`. That flag defaults to `false` because host/port labels create high cardinality on large clusters. Aggregate metrics such as `tls_compliance_endpoints_total` are always emitted.
+Per-endpoint series (`tls_compliance_certificate_expiry_days`, `tls_compliance_version_support`, `tls_compliance_forward_secrecy`, `tls_compliance_pqc_readiness`, `tls_compliance_pqc_key_exchange_group`, `tls_compliance_pqc_policy_status`, `tls_compliance_profile_compliant`, `tls_compliance_cipher_grade`, `tls_compliance_key_strength`) are emitted only when `--metrics-per-endpoint=true`. That flag defaults to `false` because host/port labels create high cardinality on large clusters. Aggregate metrics such as `tls_compliance_endpoints_total` are always emitted.
 
 Per-endpoint series are labeled by `host` and `port` only. Two reports can
 cover the same endpoint, for example a `TLSComplianceTarget` and an Ingress for
@@ -65,6 +67,12 @@ tls_compliance_forward_secrecy == 0
 
 # Count of endpoints with a PQ key exchange (PQCReady or PQCFull)
 count(tls_compliance_pqc_readiness{readiness=~"PQCReady|PQCFull"} == 1)
+
+# Endpoints that accept an ML-KEM-1024 group (needed for CNSA 2.0)
+count by (host, port) (tls_compliance_pqc_key_exchange_group{group=~"SecP384r1MLKEM1024|MLKEM1024"})
+
+# Endpoints failing CNSA 2.0 (requires --pqc-policy=cnsa2)
+tls_compliance_pqc_policy_status{policy="cnsa2", status="NonCompliant"} == 1
 
 # Endpoints that do not comply with the Intermediate profile
 tls_compliance_profile_compliant{profile="Intermediate"} == 0

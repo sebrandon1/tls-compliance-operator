@@ -53,8 +53,8 @@ func TestWriteSARIF_Empty(t *testing.T) {
 	if len(log.Runs[0].Results) != 0 {
 		t.Errorf("results = %d, want 0", len(log.Runs[0].Results))
 	}
-	if len(log.Runs[0].Tool.Driver.Rules) != 11 {
-		t.Errorf("rules = %d, want 11", len(log.Runs[0].Tool.Driver.Rules))
+	if len(log.Runs[0].Tool.Driver.Rules) != len(sarifRules) {
+		t.Errorf("rules = %d, want %d", len(log.Runs[0].Tool.Driver.Rules), len(sarifRules))
 	}
 }
 
@@ -388,10 +388,11 @@ func TestReportToSARIFResults_ConnectivityStatusHasNoFindings(t *testing.T) {
 			r.Status.ForwardSecrecy = false
 			r.Status.PQCReadiness = securityv1alpha1.PQCReadinessNoPQC
 			r.Status.OverallCipherGrade = "F"
+			r.Status.PQCPolicy = &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "NonCompliant"}
 			for _, result := range reportToSARIFResults(r) {
 				switch result.RuleID {
 				case sarifRuleCertificateExpired, sarifRuleCertificateExpiring,
-					sarifRuleWeakCipher, sarifRuleNoForwardSecrecy, sarifRulePQCNotReady:
+					sarifRuleWeakCipher, sarifRuleNoForwardSecrecy, sarifRulePQCNotReady, sarifRulePQCPolicy:
 					t.Errorf("unexpected %s result for %s", result.RuleID, status)
 				}
 			}
@@ -420,5 +421,51 @@ func TestWriteSARIF_Deterministic(t *testing.T) {
 		if results[i-1].RuleID > results[i].RuleID {
 			t.Errorf("results are not sorted by rule id: %q before %q", results[i-1].RuleID, results[i].RuleID)
 		}
+	}
+}
+
+func TestReportToSARIFResults_PQCPolicy(t *testing.T) {
+	cases := []struct {
+		name      string
+		policy    *securityv1alpha1.PQCPolicyResult
+		wantRules []string
+		wantLevel string
+		wantText  string
+	}{
+		{name: "no policy configured", policy: nil},
+		{name: "compliant", policy: &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "Compliant"}},
+		{
+			name:      "transitional is a note",
+			policy:    &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "Transitional", Reasons: []string{"leaf key is RSA-4096"}},
+			wantRules: []string{sarifRulePQCPolicy},
+			wantLevel: "note",
+			wantText:  "cnsa2 Transitional: leaf key is RSA-4096",
+		},
+		{
+			name: "non-compliant is a warning with every reason",
+			policy: &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "NonCompliant",
+				Reasons: []string{"TLS 1.2 or older is also offered", "no ML-KEM-1024 key exchange"}},
+			wantRules: []string{sarifRulePQCPolicy},
+			wantLevel: "warning",
+			wantText:  "cnsa2 NonCompliant: TLS 1.2 or older is also offered; no ML-KEM-1024 key exchange",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := sarifTLSReport(securityv1alpha1.ComplianceStatusCompliant)
+			r.Status.PQCPolicy = tc.policy
+			results := reportToSARIFResults(r)
+			if got := sarifRuleIDs(results); !slices.Equal(got, tc.wantRules) {
+				t.Fatalf("rules = %v, want %v", got, tc.wantRules)
+			}
+			if len(results) == 1 {
+				if results[0].Level != tc.wantLevel {
+					t.Errorf("level = %q, want %q", results[0].Level, tc.wantLevel)
+				}
+				if !strings.Contains(results[0].Message.Text, tc.wantText) {
+					t.Errorf("message = %q, want substring %q", results[0].Message.Text, tc.wantText)
+				}
+			}
+		})
 	}
 }

@@ -95,6 +95,12 @@ func (r *EndpointReconciler) recordCheckMetrics(ctx context.Context, crName, hos
 		metrics.RecordVersionSupport(host, portStr, "1.3", result.SupportsTLS13)
 		metrics.RecordForwardSecrecy(host, portStr, outcome.forwardSecrecy)
 		metrics.RecordPQCReadiness(host, portStr, outcome.pqcReadiness)
+		metrics.RecordPQCKeyExchangeGroups(host, portStr, result.SupportedPQGroups)
+		var policy, policyStatus string
+		if outcome.pqcPolicy != nil {
+			policy, policyStatus = outcome.pqcPolicy.Policy, outcome.pqcPolicy.Status
+		}
+		metrics.RecordPQCPolicyStatus(host, portStr, policy, policyStatus)
 		metrics.RecordCipherGrade(host, portStr, outcome.overallGrade)
 		metrics.RecordKeyStrength(host, portStr, outcome.keyStrength)
 		if result.Certificate != nil {

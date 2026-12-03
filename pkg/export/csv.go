@@ -40,6 +40,8 @@ var CSVHeader = []string{
 	"CertSerial", "CertFingerprint", "IPAddresses",
 	"Trusted", "TrustError",
 	"OverallKeyStrength", "KeyStrengthReasons",
+	"PQCKeyExchangeGroups", "PQCPreferred", "ChainPQC",
+	"PQCPolicy", "PQCPolicyStatus", "PQCPolicyReasons",
 }
 
 // WriteCSV writes TLSComplianceReport items as CSV to the given writer.
@@ -112,7 +114,13 @@ func reportToCSVRow(r *securityv1alpha1.TLSComplianceReport) []string {
 	pubKeyAlg, pubKeyBits, sigAlg, chainLen := "", "", "", ""
 	serial, fingerprint, ipSANs := "", "", ""
 	trusted, trustError := "", ""
+	chainPQC := ""
+	policy, policyStatus, policyReasons := "", "", []string(nil)
+	if p := r.Status.PQCPolicy; p != nil {
+		policy, policyStatus, policyReasons = p.Policy, p.Status, p.Reasons
+	}
 	if r.Status.CertificateInfo != nil {
+		chainPQC = r.Status.CertificateInfo.ChainPQC
 		pubKeyAlg = r.Status.CertificateInfo.PublicKeyAlgorithm
 		if r.Status.CertificateInfo.PublicKeyBits > 0 {
 			pubKeyBits = strconv.Itoa(r.Status.CertificateInfo.PublicKeyBits)
@@ -164,6 +172,12 @@ func reportToCSVRow(r *securityv1alpha1.TLSComplianceReport) []string {
 		trustError,
 		r.Status.OverallKeyStrength,
 		strings.Join(r.Status.KeyStrengthReasons, "; "),
+		strings.Join(r.Status.PQCKeyExchangeGroups, ","),
+		boolPointerString(r.Status.PQCPreferred),
+		chainPQC,
+		policy,
+		policyStatus,
+		strings.Join(policyReasons, "; "),
 	}
 }
 

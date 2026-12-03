@@ -29,41 +29,46 @@ import (
 // JSONReport is the structured representation of a single TLS compliance report,
 // used by both JSON and YAML export (yaml.v3 falls back to json tags).
 type JSONReport struct {
-	CRName                  string            `json:"crName"`
-	Host                    string            `json:"host"`
-	Port                    string            `json:"port"`
-	Source                  string            `json:"source"`
-	Namespace               string            `json:"namespace"`
-	Name                    string            `json:"name"`
-	Compliance              string            `json:"compliance"`
-	Grade                   string            `json:"grade"`
-	OverallKeyStrength      string            `json:"overallKeyStrength,omitempty"`
-	KeyStrengthReasons      []string          `json:"keyStrengthReasons,omitempty"`
-	ForwardSecrecy          bool              `json:"forwardSecrecy"`
-	ServerPrefersOwnCiphers *bool             `json:"serverPrefersOwnCiphers,omitempty"`
-	KeyExchangeTypes        map[string]string `json:"keyExchangeTypes,omitempty"`
-	TLS13                   bool              `json:"tls13"`
-	TLS12                   bool              `json:"tls12"`
-	TLS11                   bool              `json:"tls11"`
-	TLS10                   bool              `json:"tls10"`
-	SSL30                   bool              `json:"ssl30"`
-	QuantumReady            bool              `json:"quantumReady"`
-	PQCReadiness            string            `json:"pqcReadiness"`
-	MLKEMSupported          bool              `json:"mlkemSupported"`
-	CertExpiry              string            `json:"certExpiry"`
-	CertIssuer              string            `json:"certIssuer"`
-	PublicKeyAlgorithm      string            `json:"publicKeyAlgorithm,omitempty"`
-	PublicKeyBits           int               `json:"publicKeyBits,omitempty"`
-	SignatureAlgorithm      string            `json:"signatureAlgorithm,omitempty"`
-	ChainLength             int               `json:"chainLength,omitempty"`
-	CertSerial              string            `json:"certSerial,omitempty"`
-	CertFingerprint         string            `json:"certFingerprint,omitempty"`
-	Trusted                 *bool             `json:"trusted,omitempty"`
-	TrustError              string            `json:"trustError,omitempty"`
-	IPAddresses             []string          `json:"ipAddresses,omitempty"`
-	ALPNProtocols           map[string]string `json:"alpnProtocols,omitempty"`
-	ScanDuration            string            `json:"scanDuration,omitempty"`
-	ListenAddresses         []string          `json:"listenAddresses,omitempty"`
+	CRName                  string                            `json:"crName"`
+	Host                    string                            `json:"host"`
+	Port                    string                            `json:"port"`
+	Source                  string                            `json:"source"`
+	Namespace               string                            `json:"namespace"`
+	Name                    string                            `json:"name"`
+	Compliance              string                            `json:"compliance"`
+	Grade                   string                            `json:"grade"`
+	OverallKeyStrength      string                            `json:"overallKeyStrength,omitempty"`
+	KeyStrengthReasons      []string                          `json:"keyStrengthReasons,omitempty"`
+	ForwardSecrecy          bool                              `json:"forwardSecrecy"`
+	ServerPrefersOwnCiphers *bool                             `json:"serverPrefersOwnCiphers,omitempty"`
+	KeyExchangeTypes        map[string]string                 `json:"keyExchangeTypes,omitempty"`
+	TLS13                   bool                              `json:"tls13"`
+	TLS12                   bool                              `json:"tls12"`
+	TLS11                   bool                              `json:"tls11"`
+	TLS10                   bool                              `json:"tls10"`
+	SSL30                   bool                              `json:"ssl30"`
+	QuantumReady            bool                              `json:"quantumReady"`
+	PQCReadiness            string                            `json:"pqcReadiness"`
+	MLKEMSupported          bool                              `json:"mlkemSupported"`
+	PQCKeyExchangeGroups    []string                          `json:"pqcKeyExchangeGroups,omitempty"`
+	PQCPreferred            *bool                             `json:"pqcPreferred,omitempty"`
+	ChainPQC                string                            `json:"chainPQC,omitempty"`
+	ChainSignatureAlgs      []string                          `json:"chainSignatureAlgorithms,omitempty"`
+	PQCPolicy               *securityv1alpha1.PQCPolicyResult `json:"pqcPolicy,omitempty"`
+	CertExpiry              string                            `json:"certExpiry"`
+	CertIssuer              string                            `json:"certIssuer"`
+	PublicKeyAlgorithm      string                            `json:"publicKeyAlgorithm,omitempty"`
+	PublicKeyBits           int                               `json:"publicKeyBits,omitempty"`
+	SignatureAlgorithm      string                            `json:"signatureAlgorithm,omitempty"`
+	ChainLength             int                               `json:"chainLength,omitempty"`
+	CertSerial              string                            `json:"certSerial,omitempty"`
+	CertFingerprint         string                            `json:"certFingerprint,omitempty"`
+	Trusted                 *bool                             `json:"trusted,omitempty"`
+	TrustError              string                            `json:"trustError,omitempty"`
+	IPAddresses             []string                          `json:"ipAddresses,omitempty"`
+	ALPNProtocols           map[string]string                 `json:"alpnProtocols,omitempty"`
+	ScanDuration            string                            `json:"scanDuration,omitempty"`
+	ListenAddresses         []string                          `json:"listenAddresses,omitempty"`
 }
 
 // ToJSONReports converts CRs to the flattened snapshot type used by JSON/YAML
@@ -127,6 +132,9 @@ func reportToJSON(r *securityv1alpha1.TLSComplianceReport) JSONReport {
 		QuantumReady:            r.Status.QuantumReady,
 		PQCReadiness:            string(r.Status.PQCReadiness),
 		MLKEMSupported:          r.Status.MLKEMSupported,
+		PQCKeyExchangeGroups:    r.Status.PQCKeyExchangeGroups,
+		PQCPreferred:            r.Status.PQCPreferred,
+		PQCPolicy:               r.Status.PQCPolicy,
 		CertExpiry:              certExpiry,
 		CertIssuer:              certIssuer,
 	}
@@ -141,6 +149,8 @@ func reportToJSON(r *securityv1alpha1.TLSComplianceReport) JSONReport {
 		jr.Trusted = r.Status.CertificateInfo.Trusted
 		jr.TrustError = r.Status.CertificateInfo.TrustError
 		jr.IPAddresses = r.Status.CertificateInfo.IPAddresses
+		jr.ChainPQC = r.Status.CertificateInfo.ChainPQC
+		jr.ChainSignatureAlgs = r.Status.CertificateInfo.ChainSignatureAlgorithms
 	}
 
 	jr.ALPNProtocols = r.Status.ALPNProtocols

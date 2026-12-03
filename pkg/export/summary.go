@@ -22,10 +22,12 @@ import (
 	"net"
 	"sort"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 )
 
@@ -63,6 +65,11 @@ var knownStatuses = []securityv1alpha1.ComplianceStatus{
 // knownPQCReadiness defines the deterministic order for PQC readiness output.
 var knownPQCReadiness = securityv1alpha1.PQCReadinessLevels
 
+// knownChainPQC defines the output order for certificate chain PQC counts.
+var knownChainPQC = []string{
+	string(tlscheck.ChainPQCFull), string(tlscheck.ChainPQCPartial), string(tlscheck.ChainPQCNone),
+}
+
 // tlsCapableStatuses defines which ComplianceStatus values represent endpoints
 // that actively attempted or completed a TLS handshake.
 var tlsCapableStatuses = map[securityv1alpha1.ComplianceStatus]bool{
@@ -92,6 +99,9 @@ type Summary struct {
 	ByStatus              map[securityv1alpha1.ComplianceStatus]int
 	BySourceKind          map[securityv1alpha1.SourceKind]int
 	ByPQCReadiness        map[securityv1alpha1.PQCReadiness]int
+	ByChainPQC            map[string]int
+	PQCPolicy             string
+	ByPQCPolicyStatus     map[string]int
 	ByGrade               map[string]int
 	ByKeyStrength         map[string]int
 	KeyStrengthWeak       int
@@ -124,14 +134,16 @@ type Summary struct {
 // The now parameter is used for certificate expiry calculations.
 func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Time) Summary {
 	s := Summary{
-		Total:          len(reports),
-		ByStatus:       make(map[securityv1alpha1.ComplianceStatus]int),
-		BySourceKind:   make(map[securityv1alpha1.SourceKind]int),
-		ByPQCReadiness: make(map[securityv1alpha1.PQCReadiness]int),
-		ByGrade:        make(map[string]int),
-		ByKeyStrength:  make(map[string]int),
-		ByTLSVersion:   make(map[string]int),
-		ByNamespace:    make(map[string]int),
+		Total:             len(reports),
+		ByStatus:          make(map[securityv1alpha1.ComplianceStatus]int),
+		BySourceKind:      make(map[securityv1alpha1.SourceKind]int),
+		ByPQCReadiness:    make(map[securityv1alpha1.PQCReadiness]int),
+		ByChainPQC:        make(map[string]int),
+		ByPQCPolicyStatus: make(map[string]int),
+		ByGrade:           make(map[string]int),
+		ByKeyStrength:     make(map[string]int),
+		ByTLSVersion:      make(map[string]int),
+		ByNamespace:       make(map[string]int),
 	}
 
 	var worst []SummaryOffender
@@ -163,6 +175,13 @@ func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Tim
 		}
 		if r.Status.PQCReadiness != "" {
 			s.ByPQCReadiness[r.Status.PQCReadiness]++
+		}
+		if cert := r.Status.CertificateInfo; cert != nil && cert.ChainPQC != "" {
+			s.ByChainPQC[cert.ChainPQC]++
+		}
+		if p := r.Status.PQCPolicy; p != nil {
+			s.PQCPolicy = p.Policy
+			s.ByPQCPolicyStatus[p.Status]++
 		}
 		if r.Status.OverallCipherGrade != "" {
 			s.ByGrade[r.Status.OverallCipherGrade]++
@@ -306,6 +325,19 @@ func WriteSummary(w io.Writer, reports []securityv1alpha1.TLSComplianceReport) e
 			if count > 0 {
 				ew.printf("  %s:\t%d\n", readiness, count)
 			}
+		}
+		for _, chain := range knownChainPQC {
+			if count := s.ByChainPQC[chain]; count > 0 {
+				ew.printf("  PQ certificate chain %s:\t%d\n", chain, count)
+			}
+		}
+	}
+
+	if s.PQCPolicy != "" {
+		title := fmt.Sprintf("PQC Policy (%s)", s.PQCPolicy)
+		ew.printf("\n%s\n%s\n", title, strings.Repeat("-", len(title)))
+		for _, status := range pqcpolicy.Statuses {
+			ew.printf("  %s:\t%d\n", status, s.ByPQCPolicyStatus[string(status)])
 		}
 	}
 

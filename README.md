@@ -30,7 +30,7 @@ certificate details, and post-quantum readiness.
 - **Key Strength Grading** — Flags RSA < 2048, ECDSA < 256, and MD5/SHA-1 signatures; RSA 2048 is reported as Acceptable
 - **Forward Secrecy Detection** — Identifies whether all cipher suites use ephemeral key exchange (ECDHE/DHE)
 - **ALPN Protocol Detection** — Reports negotiated application-layer protocols (h2, http/1.1)
-- **Post-Quantum Readiness** — Detects post-quantum key exchange (X25519MLKEM768) via passive and [active ML-KEM probing](docs/pqc-mlkem.md)
+- **Post-Quantum Readiness** — Enumerates every ML-KEM key exchange group an endpoint accepts, detects ML-DSA/SLH-DSA certificate chains, and grades endpoints against [CNSA 2.0](docs/pqc-migration.md) with `--pqc-policy=cnsa2`
 - **Prometheus Metrics** — Compliance status, certificate expiry, TLS versions, PQC readiness, forward secrecy
 - **Kubernetes Events** — Non-compliance, status changes, certificate warnings, PQC readiness changes
 - **OpenShift TLS Profiles** — Checks against APIServer, IngressController, and KubeletConfig profiles
@@ -67,6 +67,7 @@ kubectl delete -f https://github.com/sebrandon1/tls-compliance-operator/releases
 | [Architecture](docs/architecture.md) | How the operator works, compliance logic |
 | [Viewing Reports](docs/viewing-reports.md) | Compliance status, cipher grades, certificate info |
 | [Post-Quantum / ML-KEM](docs/pqc-mlkem.md) | PQC readiness detection, active ML-KEM probing |
+| [PQC Migration Guide](docs/pqc-migration.md) | Using the operator to track a CNSA 2.0 / post-quantum migration |
 | [Prometheus Metrics](docs/metrics.md) | Metrics reference and example PromQL queries |
 | [Custom Targets](docs/custom-targets.md) | Scan arbitrary external hosts with TLSComplianceTarget |
 | [Exporting Reports](docs/exporting-reports.md) | CSV, JSON, YAML, JUnit, Markdown, HTML, SARIF export with filtering |

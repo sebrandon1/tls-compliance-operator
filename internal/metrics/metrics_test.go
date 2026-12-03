@@ -487,3 +487,45 @@ func TestRecordCheckError(t *testing.T) {
 func TestRecordCircuitOpenSkipped(t *testing.T) {
 	assertCounterInc(t, CircuitOpenSkippedTotal, RecordCircuitOpenSkipped)
 }
+
+func TestRecordPQCKeyExchangeGroups_ReplacesSet(t *testing.T) {
+	PQCKeyExchangeGroup.Reset()
+	RecordPQCKeyExchangeGroups("h", "443", []string{"X25519MLKEM768", "MLKEM1024"})
+	if n := seriesCount(PQCKeyExchangeGroup); n != 2 {
+		t.Fatalf("series = %d, want 2", n)
+	}
+	RecordPQCKeyExchangeGroups("h", "443", []string{"X25519MLKEM768"})
+	if n := seriesCount(PQCKeyExchangeGroup); n != 1 {
+		t.Fatalf("series after narrowing = %d, want 1 (stale group should be removed)", n)
+	}
+	if v := gaugeVecValue(PQCKeyExchangeGroup, "h", "443", "X25519MLKEM768"); v != 1 {
+		t.Errorf("X25519MLKEM768 = %v, want 1", v)
+	}
+	DeleteEndpointMetrics("h", "443")
+	if n := seriesCount(PQCKeyExchangeGroup); n != 0 {
+		t.Errorf("series after delete = %d, want 0", n)
+	}
+}
+
+func TestRecordPQCPolicyStatus(t *testing.T) {
+	PQCPolicyStatus.Reset()
+	RecordPQCPolicyStatus("h", "443", "cnsa2", "Transitional")
+	if n := seriesCount(PQCPolicyStatus); n != 3 {
+		t.Fatalf("series = %d, want one per status", n)
+	}
+	for status, want := range map[string]float64{"Compliant": 0, "Transitional": 1, "NonCompliant": 0} {
+		if v := gaugeVecValue(PQCPolicyStatus, "h", "443", "cnsa2", status); v != want {
+			t.Errorf("%s = %v, want %v", status, v, want)
+		}
+	}
+	DeleteEndpointMetrics("h", "443")
+	RecordPQCPolicyStatus("h", "443", "", "")
+	if n := seriesCount(PQCPolicyStatus); n != 0 {
+		t.Errorf("series with no policy = %d, want 0", n)
+	}
+	RecordPQCPolicyStatus("h", "443", "cnsa2", "Compliant")
+	DeleteEndpointMetrics("h", "443")
+	if n := seriesCount(PQCPolicyStatus); n != 0 {
+		t.Errorf("series after delete = %d, want 0", n)
+	}
+}

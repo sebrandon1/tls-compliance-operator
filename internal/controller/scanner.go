@@ -335,6 +335,7 @@ type checkOutcome struct {
 	oldKeyStrength      string
 	forwardSecrecy      bool
 	pqcReadiness        securityv1alpha1.PQCReadiness
+	pqcPolicy           *securityv1alpha1.PQCPolicyResult
 	keyStrength         string
 	overallGrade        string
 }
@@ -528,6 +529,7 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 	forwardSecrecy := tlscheck.AllCiphersHaveForwardSecrecy(result.CipherSuites)
 	keyExchangeTypes := tlscheck.KeyExchangeTypes(result.CipherSuites)
 	pqcReadiness := determinePQCReadiness(result)
+	pqcPolicy := r.evaluatePQCPolicy(result)
 	keyStrength := determineKeyStrength(result)
 	complianceStatus := determineComplianceStatus(result)
 
@@ -585,7 +587,7 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 		cr.Status.PQCKeyExchangeGroups = result.SupportedPQGroups
 		cr.Status.PQCPreferred = result.PQPreferred
 		cr.Status.FIPSDetected = r.FIPSEnabled
-		cr.Status.PQCPolicy = r.evaluatePQCPolicy(result)
+		cr.Status.PQCPolicy = pqcPolicy
 
 		if result.Certificate != nil {
 			notBefore := metav1.NewTime(result.Certificate.NotBefore)
@@ -633,6 +635,7 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 		oldKeyStrength:      oldKeyStrength,
 		forwardSecrecy:      forwardSecrecy,
 		pqcReadiness:        pqcReadiness,
+		pqcPolicy:           pqcPolicy,
 		keyStrength:         string(keyStrength.Grade),
 		overallGrade:        overallGrade,
 	}

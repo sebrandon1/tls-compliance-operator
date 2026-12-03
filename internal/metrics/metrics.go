@@ -24,6 +24,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 )
 
 const (
@@ -128,6 +130,28 @@ var (
 			Help:      "Post-quantum cryptography readiness (1=current status, 0=not)",
 		},
 		[]string{"host", "port", "readiness"},
+	)
+
+	// PQCKeyExchangeGroup marks each post-quantum key exchange group an
+	// endpoint accepts (1 per accepted group; absent groups have no series).
+	PQCKeyExchangeGroup = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: MetricsNamespace,
+			Name:      "pqc_key_exchange_group",
+			Help:      "Post-quantum key exchange group accepted by the endpoint (1=accepted)",
+		},
+		[]string{"host", "port", "group"},
+	)
+
+	// PQCPolicyStatus tracks the result of grading an endpoint against the
+	// --pqc-policy (1=current status, 0=not). Absent when no policy is set.
+	PQCPolicyStatus = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: MetricsNamespace,
+			Name:      "pqc_policy_status",
+			Help:      "Post-quantum policy grade per endpoint (1=current status, 0=not)",
+		},
+		[]string{"host", "port", "policy", "status"},
 	)
 
 	// ProfileCompliance tracks whether an endpoint complies with the TLS
@@ -398,6 +422,8 @@ func init() {
 		VersionSupport,
 		ForwardSecrecy,
 		PQCReadiness,
+		PQCKeyExchangeGroup,
+		PQCPolicyStatus,
 		ProfileCompliance,
 		CipherGrade,
 		KeyStrength,
@@ -478,6 +504,38 @@ func RecordPQCReadiness(host, port string, readiness securityv1alpha1.PQCReadine
 			val = 1
 		}
 		PQCReadiness.WithLabelValues(host, port, string(level)).Set(val)
+	}
+}
+
+// RecordPQCKeyExchangeGroups replaces the set of PQ key exchange groups
+// recorded for an endpoint. Only the known PQ groups can appear, so groups the
+// endpoint no longer accepts are deleted by name rather than by scanning every
+// series.
+func RecordPQCKeyExchangeGroups(host, port string, groups []string) {
+	for _, id := range tlscheck.PQGroups {
+		group := id.String()
+		if slices.Contains(groups, group) {
+			PQCKeyExchangeGroup.WithLabelValues(host, port, group).Set(1)
+		} else {
+			PQCKeyExchangeGroup.DeleteLabelValues(host, port, group)
+		}
+	}
+}
+
+// RecordPQCPolicyStatus records an endpoint's grade under the given policy,
+// setting that status to 1 and the others to 0. An empty policy records
+// nothing; --pqc-policy is fixed for the life of the process, so no stale
+// series need clearing.
+func RecordPQCPolicyStatus(host, port, policy, status string) {
+	if policy == "" {
+		return
+	}
+	for _, s := range pqcpolicy.Statuses {
+		val := float64(0)
+		if string(s) == status {
+			val = 1
+		}
+		PQCPolicyStatus.WithLabelValues(host, port, policy, string(s)).Set(val)
 	}
 }
 
@@ -602,6 +660,8 @@ func DeleteEndpointMetrics(host, port string) {
 	// on host and port rather than enumerating label values.
 	labels := prometheus.Labels{"host": host, "port": port}
 	ProfileCompliance.DeletePartialMatch(labels)
+	PQCKeyExchangeGroup.DeletePartialMatch(labels)
+	PQCPolicyStatus.DeletePartialMatch(labels)
 	CipherGrade.DeletePartialMatch(labels)
 	KeyStrength.DeletePartialMatch(labels)
 }
