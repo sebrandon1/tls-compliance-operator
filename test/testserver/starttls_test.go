@@ -18,6 +18,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -410,6 +411,20 @@ func TestBuildTLSConfig_MLDSACertificate(t *testing.T) {
 		}
 		if cert.PublicKeyAlgorithm != x509.MLDSA {
 			t.Errorf("%s: PublicKeyAlgorithm = %v, want ML-DSA", keyType, cert.PublicKeyAlgorithm)
+		}
+	}
+	for keyType, wantBits := range map[string]int{"ecdsa": 256, "ecdsa-p384": 384} {
+		cfg, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", certKeyType: keyType})
+		if err != nil {
+			t.Fatalf("buildTLSConfig(%s) error = %v", keyType, err)
+		}
+		cert, err := x509.ParseCertificate(cfg.Certificates[0].Certificate[0])
+		if err != nil {
+			t.Fatalf("parse %s certificate: %v", keyType, err)
+		}
+		pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
+		if !ok || pub.Curve.Params().BitSize != wantBits {
+			t.Errorf("%s: public key = %T, want ECDSA P-%d", keyType, cert.PublicKey, wantBits)
 		}
 	}
 	if _, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", certKeyType: "rsa512"}); err == nil {

@@ -27,6 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 )
 
@@ -221,4 +222,88 @@ func TestApplyCheckResult_PQCFullSetsQuantumReady(t *testing.T) {
 	if !got.Status.QuantumReady {
 		t.Error("expected QuantumReady = true for PQCFull")
 	}
+}
+
+func TestApplyCheckResult_CNSA2Policy(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme()
+	crName := "test-cnsa2"
+	cr := &securityv1alpha1.TLSComplianceReport{
+		ObjectMeta: metav1.ObjectMeta{Name: crName},
+		Spec: securityv1alpha1.TLSComplianceReportSpec{
+			Host:       "example.com",
+			Port:       443,
+			SourceKind: securityv1alpha1.SourceKindService,
+		},
+	}
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
+	r := &EndpointReconciler{Client: cl, Scheme: scheme, PQCPolicy: pqcpolicy.PolicyCNSA2}
+
+	result := &tlscheck.TLSCheckResult{
+		SupportsTLS13:     true,
+		NegotiatedCurves:  map[string]string{"TLS 1.3": "X25519MLKEM768"},
+		MLKEMSupported:    true,
+		SupportedPQGroups: []string{"X25519MLKEM768"},
+		Certificate:       &tlscheck.CertificateDetails{PublicKeyAlgorithm: "RSA", PublicKeyBits: 2048},
+	}
+	r.applyCheckResult(ctx, crName, "example.com", 443, result, nil)
+
+	var got securityv1alpha1.TLSComplianceReport
+	if err := cl.Get(ctx, types.NamespacedName{Name: crName}, &got); err != nil {
+		t.Fatalf("get report: %v", err)
+	}
+	if got.Status.PQCPolicy == nil {
+		t.Fatal("expected a PQC policy result")
+	}
+	if got.Status.PQCPolicy.Policy != "cnsa2" || got.Status.PQCPolicy.Status != "NonCompliant" {
+		t.Errorf("PQCPolicy = %+v, want cnsa2/NonCompliant", got.Status.PQCPolicy)
+	}
+	if len(got.Status.PQCPolicy.Reasons) != 2 {
+		t.Errorf("Reasons = %v, want key exchange and certificate reasons", got.Status.PQCPolicy.Reasons)
+	}
+	c := findCondition(got.Status.Conditions, pqcPolicyConditionType)
+	if c == nil || c.Status != metav1.ConditionFalse || c.Reason != "NonCompliant" {
+		t.Fatalf("PQCPolicyCompliant condition = %+v, want False/NonCompliant", c)
+	}
+	if !strings.Contains(c.Message, "ML-KEM-1024") {
+		t.Errorf("condition message %q should name the missing ML-KEM-1024", c.Message)
+	}
+
+	// Turning the policy off clears the result and the condition.
+	r.PQCPolicy = pqcpolicy.PolicyNone
+	r.applyCheckResult(ctx, crName, "example.com", 443, result, nil)
+	if err := cl.Get(ctx, types.NamespacedName{Name: crName}, &got); err != nil {
+		t.Fatalf("get report: %v", err)
+	}
+	if got.Status.PQCPolicy != nil {
+		t.Errorf("PQCPolicy = %+v, want nil when the policy is off", got.Status.PQCPolicy)
+	}
+	if findCondition(got.Status.Conditions, pqcPolicyConditionType) != nil {
+		t.Error("expected the PQCPolicyCompliant condition to be removed")
+	}
+}
+
+func TestUpdateConditions_CNSA2Compliant(t *testing.T) {
+	r := &EndpointReconciler{}
+	cr := &securityv1alpha1.TLSComplianceReport{}
+	cr.Status.PQCReadiness = securityv1alpha1.PQCReadinessPQCFull
+	cr.Status.PQCPolicy = &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "Compliant"}
+	r.updateConditions(cr, securityv1alpha1.ComplianceStatusCompliant, &tlscheck.TLSCheckResult{SupportsTLS13: true})
+
+	c := findCondition(cr.Status.Conditions, pqcPolicyConditionType)
+	if c == nil || c.Status != metav1.ConditionTrue || c.Reason != "Compliant" {
+		t.Fatalf("condition = %+v, want True/Compliant", c)
+	}
+	if c.Message != "Endpoint meets the cnsa2 post-quantum policy" {
+		t.Errorf("message = %q", c.Message)
+	}
+}
+
+func findCondition(conditions []metav1.Condition, conditionType string) *metav1.Condition {
+	for i := range conditions {
+		if conditions[i].Type == conditionType {
+			return &conditions[i]
+		}
+	}
+	return nil
 }

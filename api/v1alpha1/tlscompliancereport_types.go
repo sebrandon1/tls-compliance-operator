@@ -202,6 +202,20 @@ type CertificateInfo struct {
 	ChainSignatureAlgorithms []string `json:"chainSignatureAlgorithms,omitempty"`
 }
 
+// PQCPolicyResult is the outcome of grading an endpoint against a
+// post-quantum cryptography policy such as CNSA 2.0.
+type PQCPolicyResult struct {
+	// Policy is the policy the endpoint was graded against (e.g. cnsa2)
+	Policy string `json:"policy"`
+	// Status is Compliant, Transitional (PQ key exchange in place, classical
+	// certificate accepted as a stopgap), or NonCompliant
+	// +kubebuilder:validation:Enum=Compliant;Transitional;NonCompliant
+	Status string `json:"status"`
+	// Reasons lists each unmet requirement and the deadline it misses
+	// +optional
+	Reasons []string `json:"reasons,omitempty"`
+}
+
 // TLSProfileComplianceResult contains the result of checking an endpoint
 // against an OpenShift TLS security profile
 type TLSProfileComplianceResult struct {
@@ -356,6 +370,11 @@ type TLSComplianceReportStatus struct {
 	// (TLS 1.2 or older only), or NoPQC (no TLS detected)
 	// +optional
 	PQCReadiness PQCReadiness `json:"pqcReadiness,omitempty"`
+
+	// PQCPolicy is the result of grading the endpoint against the post-quantum
+	// policy selected with --pqc-policy. Absent when no policy is configured.
+	// +optional
+	PQCPolicy *PQCPolicyResult `json:"pqcPolicy,omitempty"`
 
 	// FIPSDetected indicates whether the operator detected FIPS mode on the cluster.
 	// When true, ML-KEM key exchange is unavailable due to FIPS restrictions.

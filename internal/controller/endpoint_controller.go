@@ -56,6 +56,7 @@ import (
 	"github.com/sebrandon1/tls-compliance-operator/pkg/endpoint"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/hostvalidation"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/policy"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/tlsprofile"
 )
@@ -125,19 +126,22 @@ type EndpointReconciler struct {
 	// marks exempt endpoints. The store is shared by every controller copy so a
 	// ConfigMap reload applies to all of them. Nil means every profile is
 	// evaluated as before.
-	Policy                *policy.Store
-	Workers               int
-	MaxRetries            int
-	RetryBackoff          time.Duration
-	MaxBackoff            time.Duration
-	ScanInterval          time.Duration
-	ScanWindowStart       string
-	ScanWindowEnd         string
-	ScanWindowTimezone    string
-	ReportRetentionDays   int
-	MaxHistoryEntries     int
-	MetricsPerEndpoint    bool
-	FIPSEnabled           bool
+	Policy              *policy.Store
+	Workers             int
+	MaxRetries          int
+	RetryBackoff        time.Duration
+	MaxBackoff          time.Duration
+	ScanInterval        time.Duration
+	ScanWindowStart     string
+	ScanWindowEnd       string
+	ScanWindowTimezone  string
+	ReportRetentionDays int
+	MaxHistoryEntries   int
+	MetricsPerEndpoint  bool
+	FIPSEnabled         bool
+	// PQCPolicy selects the post-quantum policy reports are graded against
+	// (pqcpolicy.PolicyNone disables grading).
+	PQCPolicy             pqcpolicy.Policy
 	NamespaceRateLimiters map[string]*rate.Limiter
 	DefaultNamespaceRate  *rate.Limiter
 	RunOnce               bool
@@ -851,4 +855,18 @@ func ParseNamespaceList(namespaces string) map[string]bool {
 		}
 	}
 	return result
+}
+
+// evaluatePQCPolicy grades a successful check against the configured
+// post-quantum policy, or returns nil when no policy is configured.
+func (r *EndpointReconciler) evaluatePQCPolicy(result *tlscheck.TLSCheckResult) *securityv1alpha1.PQCPolicyResult {
+	if r.PQCPolicy != pqcpolicy.PolicyCNSA2 {
+		return nil
+	}
+	graded := pqcpolicy.EvaluateCNSA2(result, r.FIPSEnabled)
+	return &securityv1alpha1.PQCPolicyResult{
+		Policy:  string(r.PQCPolicy),
+		Status:  string(graded.Status),
+		Reasons: graded.Reasons,
+	}
 }

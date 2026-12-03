@@ -779,6 +779,34 @@ spec:
                 items:
                   type: string
                 type: array
+              pqcPolicy:
+                description: |-
+                  PQCPolicy is the result of grading the endpoint against the post-quantum
+                  policy selected with --pqc-policy. Absent when no policy is configured.
+                properties:
+                  policy:
+                    description: Policy is the policy the endpoint was graded against
+                      (e.g. cnsa2)
+                    type: string
+                  reasons:
+                    description: Reasons lists each unmet requirement and the deadline
+                      it misses
+                    items:
+                      type: string
+                    type: array
+                  status:
+                    description: |-
+                      Status is Compliant, Transitional (PQ key exchange in place, classical
+                      certificate accepted as a stopgap), or NonCompliant
+                    enum:
+                    - Compliant
+                    - Transitional
+                    - NonCompliant
+                    type: string
+                required:
+                - policy
+                - status
+                type: object
               pqcPreferred:
                 description: |-
                   PQCPreferred indicates whether the endpoint negotiates a post-quantum

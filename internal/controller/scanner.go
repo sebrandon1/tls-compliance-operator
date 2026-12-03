@@ -585,6 +585,7 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 		cr.Status.PQCKeyExchangeGroups = result.SupportedPQGroups
 		cr.Status.PQCPreferred = result.PQPreferred
 		cr.Status.FIPSDetected = r.FIPSEnabled
+		cr.Status.PQCPolicy = r.evaluatePQCPolicy(result)
 
 		if result.Certificate != nil {
 			notBefore := metav1.NewTime(result.Certificate.NotBefore)
