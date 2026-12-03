@@ -48,7 +48,7 @@ These flags are available on all subcommands:
 | `--namespace` | `-n` | Filter by source namespace |
 | `--status` | | Filter by compliance status (Compliant, NonCompliant, Warning, Unreachable, Timeout, Closed, Filtered, LocalhostOnly, NoTLS, PlaintextHTTP, MutualTLSRequired, Pending, Unknown) |
 | `--source` | | Filter by source kind (Service, Ingress, Route, Pod, HTTPRoute, TLSRoute, GRPCRoute, Gateway, Target) |
-| `--pqc-status` | | Filter by PQC readiness (PQCReady, TLS13Capable, LegacyTLS, NoPQC) |
+| `--pqc-status` | | Filter by PQC readiness (PQCFull, PQCReady, TLS13Capable, LegacyTLS, NoPQC) |
 | `--expires-within` | | Show certs expiring within duration (e.g. 30d, 7d, 90d) |
 | `--expired` | | Show only expired certificates |
 | `--cert-issuer` | | Filter by certificate issuer (substring match) |

@@ -12,60 +12,52 @@ deployed as **hybrid** key exchanges that combine a classical ECDH algorithm
 with ML-KEM, so the connection remains secure even if one of the two
 algorithms is broken.
 
-Go 1.26 supports three hybrid ML-KEM curves, all included in the default
-TLS 1.3 curve preferences:
+Go 1.27 supports three hybrid ML-KEM groups and one pure ML-KEM group:
 
-| Curve Name | Classical + PQ Components |
-|------------|--------------------------|
-| `X25519MLKEM768` | X25519 + ML-KEM-768 |
-| `SecP256r1MLKEM768` | ECDH P-256 + ML-KEM-768 |
-| `SecP384r1MLKEM1024` | ECDH P-384 + ML-KEM-1024 |
-
-The operator detects all three hybrid curves via both passive detection and
-active probing.
+| Group | Components | Notes |
+|-------|-----------|-------|
+| `X25519MLKEM768` | X25519 + ML-KEM-768 | Hybrid; enabled by default in Go and most clients |
+| `SecP256r1MLKEM768` | ECDH P-256 + ML-KEM-768 | Hybrid |
+| `SecP384r1MLKEM1024` | ECDH P-384 + ML-KEM-1024 | Hybrid; meets the CNSA 2.0 ML-KEM-1024 requirement |
+| `MLKEM1024` | ML-KEM-1024 only | Pure; disabled by default in Go |
 
 ### Hybrid vs Pure ML-KEM
 
-All ML-KEM curves currently available in Go's `crypto/tls` are **hybrid** —
-they pair a classical key exchange with ML-KEM. This means the connection is
-protected by both algorithms simultaneously.
+Hybrid groups keep a classical ECDH component, so the connection stays secure
+even if ML-KEM is broken. The December 2026 NSA/CISA/ONCD statement reported
+lower long-term confidence in structured lattices, which ML-KEM is built on, so
+hybrid groups are the safer choice. An endpoint that offers only pure
+`MLKEM1024` is still `PQCReady`, but its `PQCCompliant` condition message
+recommends adding a hybrid group.
 
-Pure ML-KEM (without a classical component) is not yet available in Go's TLS
-implementation. Some government requirements (e.g., CNSA 2.0) may eventually
-mandate pure ML-KEM. When pure ML-KEM curve IDs are standardized and added to
-Go, the operator will detect them automatically via the existing `"MLKEM"`
-substring match on negotiated curve names.
+## Detection
 
-## Detection Methods
+### Key Exchange Groups
 
-The operator uses two complementary approaches:
+During the TLS 1.3 version probe the operator offers every group Go supports,
+including `MLKEM1024`, the way a modern client does. The negotiated group is
+recorded in `negotiatedCurves`, and `pqcPreferred` records whether the server
+picked a post-quantum group over a classical one.
 
-### Passive Detection
+When TLS 1.3 is supported, the operator then offers each post-quantum group on
+its own, in parallel, and lists every group the server accepts in
+`pqcKeyExchangeGroups`. `mlkemSupported` is true when that list is non-empty.
+The group already negotiated by the version probe is not probed again.
 
-During standard TLS probing, the operator records the key exchange curve
-negotiated for each TLS version. If the server negotiates `X25519MLKEM768`,
-the `quantumReady` field is set to `true`. This is opportunistic — it depends
-on the curve preferences the client and server agree on during the handshake.
+### Certificate Chain
 
-### Active ML-KEM Probing
-
-When passive detection does not find ML-KEM but the endpoint supports TLS 1.3,
-the operator performs a second handshake offering **only** the three hybrid
-ML-KEM curves (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`).
-If the server completes this handshake with any of them, the `mlkemSupported`
-field is set to `true`.
-
-This is a definitive test: if the server cannot handle any hybrid ML-KEM curve,
-the connection fails and the field stays `false`. Active probing is skipped
-when TLS 1.3 is not supported or when passive detection already found ML-KEM.
+`certificateInfo.chainPQC` records whether the presented certificate chain
+uses post-quantum signatures (ML-DSA or SLH-DSA). See
+[Post-Quantum Certificates](architecture.md#post-quantum-certificates).
 
 ## PQC Readiness Classification
 
-Each endpoint is classified into one of four readiness levels:
+Each endpoint is classified into one of five readiness levels:
 
 | Level | Meaning |
 |-------|---------|
-| **PQCReady** | TLS 1.3 supported and hybrid ML-KEM confirmed (via passive or active detection) |
+| **PQCFull** | ML-KEM key exchange and a fully post-quantum certificate chain (`chainPQC: Full`) |
+| **PQCReady** | TLS 1.3 with ML-KEM key exchange; the certificate chain is classical or only partly PQ |
 | **TLS13Capable** | TLS 1.3 supported but ML-KEM not detected |
 | **LegacyTLS** | Only TLS 1.2 or older — no path to PQC without TLS 1.3 |
 | **NoPQC** | No TLS detected at all |
@@ -74,18 +66,26 @@ The classification is determined by `determinePQCReadiness()` using this logic:
 
 1. No TLS version supported at all → **NoPQC**
 2. TLS 1.3 not supported → **LegacyTLS**
-3. `mlkemSupported` is true OR negotiated curve contains "MLKEM" (any hybrid variant) → **PQCReady**
-4. Otherwise → **TLS13Capable**
+3. No post-quantum group accepted or negotiated → **TLS13Capable**
+4. Certificate chain is fully post-quantum → **PQCFull**
+5. Otherwise → **PQCReady**
+
+PQ key exchange protects against "harvest now, decrypt later" and is the first
+migration deadline (2030). PQ signatures follow (2031), so `PQCReady` is the
+near-term target and `PQCFull` the end state.
 
 ## CRD Status Fields
 
-The `TLSComplianceReport` status includes four PQC-related fields:
+The `TLSComplianceReport` status includes these PQC-related fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `pqcReadiness` | enum | Classification level (PQCReady, TLS13Capable, LegacyTLS, NoPQC) |
-| `quantumReady` | bool | True if passive detection found a post-quantum key exchange curve |
-| `mlkemSupported` | bool | True if active probing confirmed hybrid ML-KEM support |
+| `pqcReadiness` | enum | Classification level (PQCFull, PQCReady, TLS13Capable, LegacyTLS, NoPQC) |
+| `quantumReady` | bool | True when the endpoint has a post-quantum key exchange (PQCReady or PQCFull) |
+| `mlkemSupported` | bool | True if active probing found at least one ML-KEM group |
+| `pqcKeyExchangeGroups` | list | Every post-quantum group the endpoint accepted |
+| `pqcPreferred` | bool | Whether the server picks a PQ group when offered PQ and classical together |
+| `certificateInfo.chainPQC` | enum | Full, Partial or None: post-quantum signatures in the presented chain |
 | `negotiatedCurves` | map | Per-TLS-version key exchange curve (e.g., `"TLS 1.3": "X25519MLKEM768"`) |
 
 ## Viewing PQC Status
@@ -142,8 +142,12 @@ Possible condition states:
 
 | Status | Reason | Message |
 |--------|--------|---------|
-| True | PQCReady | Endpoint supports TLS 1.3 with hybrid ML-KEM key exchange (verified by active probe) |
-| True | PQCReady | Endpoint supports TLS 1.3 with hybrid ML-KEM key exchange |
+| True | PQCFull | Endpoint uses post-quantum key exchange (`<groups>`) and a fully post-quantum certificate chain |
+| True | PQCReady | Endpoint supports TLS 1.3 with ML-KEM key exchange (`<groups>`); certificate chain is not fully post-quantum |
+
+When only pure ML-KEM is offered, the `PQCFull` and `PQCReady` messages end
+with `; only pure ML-KEM is offered, a hybrid group is recommended`.
+
 | False | TLS13Capable | Endpoint supports TLS 1.3 but has not negotiated a post-quantum key exchange |
 | False | TLS13Capable | Endpoint supports TLS 1.3 but has not negotiated a post-quantum key exchange (FIPS mode active, ML-KEM unavailable) |
 | False | LegacyTLS | Endpoint only supports TLS 1.2 or older, no path to post-quantum cryptography |
@@ -190,6 +194,7 @@ bin/manager --run-once --require-pqc --output-format junit --output-file results
 
 | Readiness | Gate result |
 |---|---|
+| `PQCFull` | pass |
 | `PQCReady` | pass |
 | `TLS13Capable` | fail |
 | `LegacyTLS` | fail |
@@ -223,13 +228,16 @@ The `tls_compliance_pqc_readiness` gauge tracks PQC status per endpoint using
 one-hot encoding:
 
 ```promql
-# Count of PQC-ready endpoints
-count(tls_compliance_pqc_readiness{readiness="PQCReady"} == 1)
+# Count of endpoints with a PQ key exchange (PQCReady or PQCFull)
+count(tls_compliance_pqc_readiness{readiness=~"PQCReady|PQCFull"} == 1)
 
-# Percentage of PQC-ready endpoints
-count(tls_compliance_pqc_readiness{readiness="PQCReady"} == 1)
+# Percentage of endpoints with a PQ key exchange
+count(tls_compliance_pqc_readiness{readiness=~"PQCReady|PQCFull"} == 1)
 / count(tls_compliance_pqc_readiness{readiness="PQCReady"})
 * 100
+
+# Fully post-quantum endpoints (PQ key exchange + PQ certificate chain)
+count(tls_compliance_pqc_readiness{readiness="PQCFull"} == 1)
 
 # Endpoints capable of PQC but not yet ready
 count(tls_compliance_pqc_readiness{readiness="TLS13Capable"} == 1)
@@ -241,8 +249,9 @@ The operator emits events when PQC readiness changes:
 
 | Event | Type | Reason | Description |
 |-------|------|--------|-------------|
+| Became fully PQ | Normal | `PQCFull` | Endpoint is now fully post-quantum (ML-KEM key exchange + PQ certificate chain) |
 | Became PQC-ready | Normal | `PQCReady` | Endpoint is now post-quantum ready (TLS 1.3 + ML-KEM) |
-| PQC readiness degraded | Warning | `PQCNotReady` | PQC readiness changed (e.g., PQCReady → TLS13Capable) |
+| PQC readiness degraded | Warning | `PQCNotReady` | PQC readiness dropped (e.g., PQCFull → PQCReady, PQCReady → TLS13Capable) |
 
 ```bash
 kubectl get events --field-selector reason=PQCReady

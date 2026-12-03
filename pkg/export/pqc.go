@@ -61,7 +61,7 @@ type PQCGateResult struct {
 }
 
 // Passed reports whether the gate allows a zero exit code. It is true when no
-// scannable endpoint is short of PQCReady.
+// scannable endpoint lacks a PQ key exchange (PQCReady or PQCFull).
 func (r PQCGateResult) Passed() bool {
 	return r.NotReady == 0
 }
@@ -71,7 +71,7 @@ func (r PQCGateResult) Passed() bool {
 // An endpoint is skipped when its ComplianceStatus is one of
 // UnscannableStatuses, or when its PQCReadiness is NoPQC (no TLS was detected,
 // so post-quantum readiness is not a meaningful assertion). Everything else
-// passes only when PQCReadiness is PQCReady.
+// passes only when PQCReadiness is PQCReady or PQCFull.
 func EvaluatePQCGate(reports []securityv1alpha1.TLSComplianceReport) PQCGateResult {
 	var result PQCGateResult
 
@@ -114,7 +114,7 @@ func classifyPQC(r *securityv1alpha1.TLSComplianceReport) (pqcVerdict, string) {
 	if r.Status.PQCReadiness == securityv1alpha1.PQCReadinessNoPQC {
 		return pqcSkipped, string(r.Status.PQCReadiness)
 	}
-	if r.Status.PQCReadiness == securityv1alpha1.PQCReadinessPQCReady {
+	if r.Status.PQCReadiness.HasPQKeyExchange() {
 		return pqcReady, ""
 	}
 

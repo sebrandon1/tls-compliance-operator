@@ -788,9 +788,11 @@ spec:
               pqcReadiness:
                 description: |-
                   PQCReadiness classifies the endpoint's post-quantum cryptography readiness:
-                  PQCReady (TLS 1.3 + hybrid ML-KEM), TLS13Capable (TLS 1.3 without ML-KEM),
-                  LegacyTLS (TLS 1.2 or older only), or NoPQC (no TLS detected)
+                  PQCFull (ML-KEM key exchange + fully PQ certificate chain), PQCReady
+                  (TLS 1.3 + ML-KEM), TLS13Capable (TLS 1.3 without ML-KEM), LegacyTLS
+                  (TLS 1.2 or older only), or NoPQC (no TLS detected)
                 enum:
+                - PQCFull
                 - PQCReady
                 - TLS13Capable
                 - LegacyTLS
@@ -798,8 +800,8 @@ spec:
                 type: string
               quantumReady:
                 description: |-
-                  QuantumReady indicates whether any TLS connection negotiated a
-                  hybrid ML-KEM key exchange (e.g. X25519MLKEM768, SecP256r1MLKEM768)
+                  QuantumReady indicates whether the endpoint has a post-quantum key
+                  exchange (PQCReadiness is PQCReady or PQCFull)
                 type: boolean
               retryCount:
                 description: RetryCount is the current retry attempt number for transient

@@ -580,7 +580,7 @@ func (r *EndpointReconciler) applyCheckResult(ctx context.Context, crName, host 
 		cr.Status.NegotiatedCurves = result.NegotiatedCurves
 		cr.Status.ServerPrefersOwnCiphers = result.ServerPrefersOwnCiphers
 		cr.Status.PQCReadiness = pqcReadiness
-		cr.Status.QuantumReady = pqcReadiness == securityv1alpha1.PQCReadinessPQCReady
+		cr.Status.QuantumReady = pqcReadiness.HasPQKeyExchange()
 		cr.Status.MLKEMSupported = result.MLKEMSupported
 		cr.Status.PQCKeyExchangeGroups = result.SupportedPQGroups
 		cr.Status.PQCPreferred = result.PQPreferred

@@ -80,7 +80,7 @@ func TestWriteJUnitWithOptions_PQCGateFailsEndpoint(t *testing.T) {
 	if failure == nil {
 		t.Fatal("expected a failure on a TLS13Capable endpoint")
 	}
-	if want := "PQC gate: TLS13Capable (want PQCReady)"; failure.Message != want {
+	if want := "PQC gate: TLS13Capable (want PQCReady or PQCFull)"; failure.Message != want {
 		t.Errorf("Message = %q, want %q", failure.Message, want)
 	}
 	if !strings.Contains(failure.Text, "legacy-acme.example:443 is TLS13Capable") {
@@ -197,7 +197,7 @@ func TestWriteJUnitWithOptions_CombinesBothGates(t *testing.T) {
 	if failure == nil {
 		t.Fatal("expected a failure")
 	}
-	want := "PQC gate: TLS13Capable (want PQCReady); Expected groups: missing X25519MLKEM768"
+	want := "PQC gate: TLS13Capable (want PQCReady or PQCFull); Expected groups: missing X25519MLKEM768"
 	if failure.Message != want {
 		t.Errorf("Message = %q, want %q", failure.Message, want)
 	}

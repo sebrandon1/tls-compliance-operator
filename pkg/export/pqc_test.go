@@ -52,6 +52,12 @@ func TestEvaluatePQCGate_ReadinessMatrix(t *testing.T) {
 			wantPass:  true,
 		},
 		{
+			name:      "PQCFull passes",
+			report:    makePQCReport("a", 443, securityv1alpha1.ComplianceStatusCompliant, securityv1alpha1.PQCReadinessPQCFull),
+			wantReady: 1,
+			wantPass:  true,
+		},
+		{
 			name:     "TLS13Capable fails",
 			report:   makePQCReport("a", 443, securityv1alpha1.ComplianceStatusCompliant, securityv1alpha1.PQCReadinessTLS13Capable),
 			wantNot:  1,

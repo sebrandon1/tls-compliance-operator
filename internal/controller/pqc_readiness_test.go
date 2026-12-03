@@ -1,0 +1,224 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/events"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/tlscheck"
+)
+
+func pqcCondition(t *testing.T, cr *securityv1alpha1.TLSComplianceReport) metav1.Condition {
+	t.Helper()
+	for _, c := range cr.Status.Conditions {
+		if c.Type == "PQCCompliant" {
+			return c
+		}
+	}
+	t.Fatal("PQCCompliant condition not found")
+	return metav1.Condition{}
+}
+
+func TestUpdateConditions_PQCLevels(t *testing.T) {
+	tests := []struct {
+		name        string
+		readiness   securityv1alpha1.PQCReadiness
+		groups      []string
+		wantStatus  metav1.ConditionStatus
+		wantReason  string
+		wantMessage string
+	}{
+		{
+			name:        "PQCFull lists groups",
+			readiness:   securityv1alpha1.PQCReadinessPQCFull,
+			groups:      []string{"SecP384r1MLKEM1024", "MLKEM1024"},
+			wantStatus:  metav1.ConditionTrue,
+			wantReason:  "PQCFull",
+			wantMessage: "Endpoint uses post-quantum key exchange (SecP384r1MLKEM1024, MLKEM1024) and a fully post-quantum certificate chain",
+		},
+		{
+			name:        "PQCReady with a hybrid group",
+			readiness:   securityv1alpha1.PQCReadinessPQCReady,
+			groups:      []string{"X25519MLKEM768"},
+			wantStatus:  metav1.ConditionTrue,
+			wantReason:  "PQCReady",
+			wantMessage: "Endpoint supports TLS 1.3 with ML-KEM key exchange (X25519MLKEM768); certificate chain is not fully post-quantum",
+		},
+		{
+			name:       "PQCReady with only pure ML-KEM",
+			readiness:  securityv1alpha1.PQCReadinessPQCReady,
+			groups:     []string{"MLKEM1024"},
+			wantStatus: metav1.ConditionTrue,
+			wantReason: "PQCReady",
+			wantMessage: "Endpoint supports TLS 1.3 with ML-KEM key exchange (MLKEM1024); certificate chain is not fully post-quantum" +
+				"; only pure ML-KEM is offered, a hybrid group is recommended",
+		},
+		{
+			name:        "PQCReady without enumerated groups",
+			readiness:   securityv1alpha1.PQCReadinessPQCReady,
+			wantStatus:  metav1.ConditionTrue,
+			wantReason:  "PQCReady",
+			wantMessage: "Endpoint supports TLS 1.3 with ML-KEM key exchange; certificate chain is not fully post-quantum",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &EndpointReconciler{}
+			cr := &securityv1alpha1.TLSComplianceReport{}
+			cr.Status.PQCReadiness = tt.readiness
+			r.updateConditions(cr, securityv1alpha1.ComplianceStatusCompliant, &tlscheck.TLSCheckResult{
+				SupportsTLS13:     true,
+				MLKEMSupported:    len(tt.groups) > 0,
+				SupportedPQGroups: tt.groups,
+			})
+			c := pqcCondition(t, cr)
+			if c.Status != tt.wantStatus || c.Reason != tt.wantReason {
+				t.Errorf("condition = %s/%s, want %s/%s", c.Status, c.Reason, tt.wantStatus, tt.wantReason)
+			}
+			if c.Message != tt.wantMessage {
+				t.Errorf("message = %q\nwant      %q", c.Message, tt.wantMessage)
+			}
+		})
+	}
+}
+
+func TestPQCReadinessImproved(t *testing.T) {
+	tests := []struct {
+		from, to securityv1alpha1.PQCReadiness
+		want     bool
+	}{
+		{securityv1alpha1.PQCReadinessPQCReady, securityv1alpha1.PQCReadinessPQCFull, true},
+		{securityv1alpha1.PQCReadinessTLS13Capable, securityv1alpha1.PQCReadinessPQCReady, true},
+		{securityv1alpha1.PQCReadinessPQCFull, securityv1alpha1.PQCReadinessPQCReady, false},
+		{securityv1alpha1.PQCReadinessPQCReady, securityv1alpha1.PQCReadinessPQCReady, false},
+		{"Bogus", securityv1alpha1.PQCReadinessNoPQC, true},
+		{securityv1alpha1.PQCReadinessNoPQC, "Bogus", false},
+	}
+	for _, tt := range tests {
+		if got := pqcReadinessImproved(tt.from, tt.to); got != tt.want {
+			t.Errorf("pqcReadinessImproved(%s, %s) = %v, want %v", tt.from, tt.to, got, tt.want)
+		}
+	}
+}
+
+func TestEmitComplianceEvents_PQCTransitions(t *testing.T) {
+	tests := []struct {
+		name       string
+		from, to   securityv1alpha1.PQCReadiness
+		wantReason string
+		wantText   string
+	}{
+		{"upgrade to PQCFull", securityv1alpha1.PQCReadinessPQCReady, securityv1alpha1.PQCReadinessPQCFull, EventReasonPQCFull, "fully post-quantum"},
+		{"upgrade to PQCReady", securityv1alpha1.PQCReadinessTLS13Capable, securityv1alpha1.PQCReadinessPQCReady, EventReasonPQCReady, "now post-quantum ready"},
+		{"downgrade from PQCFull is a regression", securityv1alpha1.PQCReadinessPQCFull, securityv1alpha1.PQCReadinessPQCReady, EventReasonPQCNotReady, "from PQCFull to PQCReady"},
+		{"losing PQ key exchange from PQCFull", securityv1alpha1.PQCReadinessPQCFull, securityv1alpha1.PQCReadinessTLS13Capable, EventReasonPQCNotReady, "from PQCFull to TLS13Capable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := events.NewFakeRecorder(10)
+			r := &EndpointReconciler{Recorder: recorder}
+			cr := &securityv1alpha1.TLSComplianceReport{}
+			cr.Spec.Host = "example.com"
+			cr.Spec.Port = 443
+			cr.Status.ComplianceStatus = securityv1alpha1.ComplianceStatusCompliant
+			cr.Status.PQCReadiness = tt.to
+
+			r.emitComplianceEvents(cr, securityv1alpha1.ComplianceStatusCompliant, tt.from, "",
+				&tlscheck.TLSCheckResult{SupportsTLS13: true})
+
+			var got []string
+			for _, e := range drainEvents(recorder) {
+				if strings.Contains(e, tt.wantReason) {
+					got = append(got, e)
+				}
+			}
+			if len(got) != 1 || !strings.Contains(got[0], tt.wantText) {
+				t.Errorf("want one %s event containing %q, got %v", tt.wantReason, tt.wantText, got)
+			}
+		})
+	}
+}
+
+// TestEmitComplianceEvents_FirstScanPQCFull checks that a report's first scan
+// (no previous readiness) does not announce a PQC transition.
+func TestEmitComplianceEvents_FirstScanPQCFull(t *testing.T) {
+	recorder := events.NewFakeRecorder(10)
+	r := &EndpointReconciler{Recorder: recorder}
+	cr := &securityv1alpha1.TLSComplianceReport{}
+	cr.Spec.Host = "example.com"
+	cr.Spec.Port = 443
+	cr.Status.ComplianceStatus = securityv1alpha1.ComplianceStatusCompliant
+	cr.Status.PQCReadiness = securityv1alpha1.PQCReadinessPQCFull
+
+	r.emitComplianceEvents(cr, securityv1alpha1.ComplianceStatusCompliant, "", "",
+		&tlscheck.TLSCheckResult{SupportsTLS13: true})
+
+	for _, e := range drainEvents(recorder) {
+		for _, reason := range []string{EventReasonPQCFull, EventReasonPQCReady, EventReasonPQCNotReady} {
+			if strings.Contains(e, reason) {
+				t.Errorf("unexpected PQC event on first scan: %s", e)
+			}
+		}
+	}
+}
+
+func TestApplyCheckResult_PQCFullSetsQuantumReady(t *testing.T) {
+	ctx := context.Background()
+	scheme := newTestScheme()
+	crName := "test-pqc-full"
+	cr := &securityv1alpha1.TLSComplianceReport{
+		ObjectMeta: metav1.ObjectMeta{Name: crName},
+		Spec: securityv1alpha1.TLSComplianceReportSpec{
+			Host:       "example.com",
+			Port:       443,
+			SourceKind: securityv1alpha1.SourceKindService,
+		},
+	}
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(cr).WithStatusSubresource(cr).Build()
+	r := &EndpointReconciler{Client: cl, Scheme: scheme}
+
+	r.applyCheckResult(ctx, crName, "example.com", 443, &tlscheck.TLSCheckResult{
+		SupportsTLS13:     true,
+		NegotiatedCurves:  map[string]string{"TLS 1.3": "SecP384r1MLKEM1024"},
+		MLKEMSupported:    true,
+		SupportedPQGroups: []string{"SecP384r1MLKEM1024"},
+		Certificate: &tlscheck.CertificateDetails{
+			PublicKeyAlgorithm: "ML-DSA-87",
+			SignatureAlgorithm: "ML-DSA-87",
+			ChainPQC:           tlscheck.ChainPQCFull,
+		},
+	}, nil)
+
+	var got securityv1alpha1.TLSComplianceReport
+	if err := cl.Get(ctx, types.NamespacedName{Name: crName}, &got); err != nil {
+		t.Fatalf("get report: %v", err)
+	}
+	if got.Status.PQCReadiness != securityv1alpha1.PQCReadinessPQCFull {
+		t.Errorf("PQCReadiness = %s, want PQCFull", got.Status.PQCReadiness)
+	}
+	if !got.Status.QuantumReady {
+		t.Error("expected QuantumReady = true for PQCFull")
+	}
+}

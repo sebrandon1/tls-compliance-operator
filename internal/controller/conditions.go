@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -115,6 +116,42 @@ func (r *EndpointReconciler) recordCheckMetrics(ctx context.Context, crName, hos
 // old status) is not a change.
 func complianceStatusChanged(oldStatus, newStatus securityv1alpha1.ComplianceStatus) bool {
 	return oldStatus != "" && oldStatus != securityv1alpha1.ComplianceStatusPending && oldStatus != newStatus
+}
+
+// pqGroupsSuffix names the post-quantum groups the endpoint accepted, e.g.
+// " (X25519MLKEM768, MLKEM1024)", or returns "" when none were enumerated.
+func pqGroupsSuffix(result *tlscheck.TLSCheckResult) string {
+	if result == nil || len(result.SupportedPQGroups) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(result.SupportedPQGroups, ", ") + ")"
+}
+
+// pureMLKEMNote flags endpoints that offer only pure ML-KEM. The Dec 2026
+// NSA/CISA/ONCD guidance lowered long-term confidence in structured lattices,
+// so a hybrid group that keeps a classical component is preferred.
+func pureMLKEMNote(result *tlscheck.TLSCheckResult) string {
+	if result == nil || len(result.SupportedPQGroups) == 0 {
+		return ""
+	}
+	for _, group := range result.SupportedPQGroups {
+		if tlscheck.IsHybridPQGroup(group) {
+			return ""
+		}
+	}
+	return "; only pure ML-KEM is offered, a hybrid group is recommended"
+}
+
+// pqcReadinessImproved reports whether newReadiness ranks above oldReadiness
+// in PQCReadinessLevels. Unknown levels rank last.
+func pqcReadinessImproved(oldReadiness, newReadiness securityv1alpha1.PQCReadiness) bool {
+	rank := func(r securityv1alpha1.PQCReadiness) int {
+		if i := slices.Index(securityv1alpha1.PQCReadinessLevels, r); i >= 0 {
+			return i
+		}
+		return len(securityv1alpha1.PQCReadinessLevels)
+	}
+	return rank(newReadiness) < rank(oldReadiness)
 }
 
 // pqcReadinessChanged reports whether a post-quantum readiness transition
@@ -464,14 +501,16 @@ func (r *EndpointReconciler) updateConditions(cr *securityv1alpha1.TLSCompliance
 	}
 
 	switch cr.Status.PQCReadiness {
+	case securityv1alpha1.PQCReadinessPQCFull:
+		pqcCondition.Status = metav1.ConditionTrue
+		pqcCondition.Reason = "PQCFull"
+		pqcCondition.Message = "Endpoint uses post-quantum key exchange" + pqGroupsSuffix(result) +
+			" and a fully post-quantum certificate chain" + pureMLKEMNote(result)
 	case securityv1alpha1.PQCReadinessPQCReady:
 		pqcCondition.Status = metav1.ConditionTrue
 		pqcCondition.Reason = "PQCReady"
-		if result.MLKEMSupported {
-			pqcCondition.Message = "Endpoint supports TLS 1.3 with hybrid ML-KEM key exchange (verified by active probe)"
-		} else {
-			pqcCondition.Message = "Endpoint supports TLS 1.3 with hybrid ML-KEM key exchange"
-		}
+		pqcCondition.Message = "Endpoint supports TLS 1.3 with ML-KEM key exchange" + pqGroupsSuffix(result) +
+			"; certificate chain is not fully post-quantum" + pureMLKEMNote(result)
 	case securityv1alpha1.PQCReadinessTLS13Capable:
 		pqcCondition.Status = metav1.ConditionFalse
 		pqcCondition.Reason = "TLS13Capable"
@@ -559,10 +598,14 @@ func (r *EndpointReconciler) emitComplianceEvents(cr *securityv1alpha1.TLSCompli
 	}
 
 	if pqcReadinessChanged(oldPQCReadiness, cr.Status.PQCReadiness) {
-		if cr.Status.PQCReadiness == securityv1alpha1.PQCReadinessPQCReady {
+		switch {
+		case cr.Status.PQCReadiness == securityv1alpha1.PQCReadinessPQCFull:
+			r.Recorder.Eventf(cr, nil, corev1.EventTypeNormal, EventReasonPQCFull, EventActionScan,
+				"Endpoint %s is now fully post-quantum (ML-KEM key exchange + PQ certificate chain)", hostPort(cr.Spec.Host, cr.Spec.Port))
+		case cr.Status.PQCReadiness == securityv1alpha1.PQCReadinessPQCReady && pqcReadinessImproved(oldPQCReadiness, cr.Status.PQCReadiness):
 			r.Recorder.Eventf(cr, nil, corev1.EventTypeNormal, EventReasonPQCReady, EventActionScan,
-				"Endpoint %s is now post-quantum ready (TLS 1.3 + hybrid ML-KEM)", hostPort(cr.Spec.Host, cr.Spec.Port))
-		} else {
+				"Endpoint %s is now post-quantum ready (TLS 1.3 + ML-KEM)", hostPort(cr.Spec.Host, cr.Spec.Port))
+		default:
 			fipsSuffix := ""
 			if r.FIPSEnabled && cr.Status.PQCReadiness == securityv1alpha1.PQCReadinessTLS13Capable {
 				fipsSuffix = " (FIPS mode active, ML-KEM unavailable)"

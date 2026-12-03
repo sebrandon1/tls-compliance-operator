@@ -191,6 +191,23 @@ func TestRecordPQCReadiness(t *testing.T) {
 	}
 }
 
+func TestRecordPQCReadiness_PQCFull(t *testing.T) {
+	RecordPQCReadiness("full-host", "443", securityv1alpha1.PQCReadinessPQCFull)
+	for _, level := range securityv1alpha1.PQCReadinessLevels {
+		want := float64(0)
+		if level == securityv1alpha1.PQCReadinessPQCFull {
+			want = 1
+		}
+		if v := gaugeVecValue(PQCReadiness, "full-host", "443", string(level)); v != want {
+			t.Errorf("%s = %v, want %v", level, v, want)
+		}
+	}
+	DeleteEndpointMetrics("full-host", "443")
+	if v := gaugeVecValue(PQCReadiness, "full-host", "443", string(securityv1alpha1.PQCReadinessPQCFull)); v != 0 {
+		t.Errorf("expected PQCFull series deleted, got %v", v)
+	}
+}
+
 func TestRecordScanCycleError(t *testing.T) {
 	assertCounterInc(t, ScanCycleErrorsTotal, func() {
 		RecordScanCycleError()

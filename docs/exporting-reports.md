@@ -97,7 +97,7 @@ $ kubectl tlsreport junit --expected-groups X25519MLKEM768 --fail-on-group-misma
 </testcase>
 ```
 
-`--require-pqc` produces `PQC gate: <readiness> (want PQCReady)`. Endpoints a
+`--require-pqc` produces `PQC gate: <readiness> (want PQCReady or PQCFull)`. Endpoints a
 gate skips (unscannable, or no groups enumerated) are left as they are: nothing
 was asserted about them. A case that already fails for its compliance status
 keeps that failure.
@@ -301,7 +301,7 @@ kubectl tlsreport csv --expired
 kubectl tlsreport json --source Service -n production --pqc-status TLS13Capable
 ```
 
-All filters use AND logic. PQC status values: `PQCReady`, `TLS13Capable`, `LegacyTLS`, `NoPQC`.
+All filters use AND logic. PQC status values: `PQCFull`, `PQCReady`, `TLS13Capable`, `LegacyTLS`, `NoPQC`.
 The `--expires-within` flag accepts day-based durations (e.g. `7d`, `30d`, `90d`) or Go durations (e.g. `24h`).
 The `--expired` flag excludes endpoints without certificates.
 

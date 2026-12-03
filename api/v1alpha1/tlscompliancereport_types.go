@@ -80,13 +80,19 @@ const (
 )
 
 // PQCReadiness indicates the post-quantum cryptography readiness level of an endpoint.
-// Modeled after the classification used by the upstream OpenShift tls-scanner.
-// +kubebuilder:validation:Enum=PQCReady;TLS13Capable;LegacyTLS;NoPQC
+// Modeled after the classification used by the upstream OpenShift tls-scanner,
+// with PQCFull added for endpoints that also authenticate with PQ signatures.
+// +kubebuilder:validation:Enum=PQCFull;PQCReady;TLS13Capable;LegacyTLS;NoPQC
 type PQCReadiness string
 
 const (
-	// PQCReadinessPQCReady means the endpoint supports TLS 1.3 with a hybrid
-	// ML-KEM key exchange (e.g. X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024)
+	// PQCReadinessPQCFull means the endpoint negotiates a post-quantum key
+	// exchange and presents a fully post-quantum (ML-DSA or SLH-DSA)
+	// certificate chain
+	PQCReadinessPQCFull PQCReadiness = "PQCFull"
+	// PQCReadinessPQCReady means the endpoint supports TLS 1.3 with an ML-KEM
+	// key exchange (e.g. X25519MLKEM768, SecP384r1MLKEM1024, MLKEM1024) but its
+	// certificate chain is not fully post-quantum
 	PQCReadinessPQCReady PQCReadiness = "PQCReady"
 	// PQCReadinessTLS13Capable means the endpoint supports TLS 1.3 but has not
 	// negotiated a post-quantum key exchange algorithm
@@ -96,6 +102,22 @@ const (
 	// PQCReadinessNoPQC means no TLS was detected on the endpoint
 	PQCReadinessNoPQC PQCReadiness = "NoPQC"
 )
+
+// PQCReadinessLevels lists every readiness level, best first. Metrics,
+// summaries, shell completion and regression ranking all use this order.
+var PQCReadinessLevels = []PQCReadiness{
+	PQCReadinessPQCFull,
+	PQCReadinessPQCReady,
+	PQCReadinessTLS13Capable,
+	PQCReadinessLegacyTLS,
+	PQCReadinessNoPQC,
+}
+
+// HasPQKeyExchange reports whether the level includes a post-quantum key
+// exchange (PQCFull or PQCReady).
+func (r PQCReadiness) HasPQKeyExchange() bool {
+	return r == PQCReadinessPQCFull || r == PQCReadinessPQCReady
+}
 
 // TLSVersionSupport indicates which SSL/TLS versions an endpoint supports
 type TLSVersionSupport struct {
@@ -306,8 +328,8 @@ type TLSComplianceReportStatus struct {
 	// +optional
 	ServerPrefersOwnCiphers *bool `json:"serverPrefersOwnCiphers,omitempty"`
 
-	// QuantumReady indicates whether any TLS connection negotiated a
-	// hybrid ML-KEM key exchange (e.g. X25519MLKEM768, SecP256r1MLKEM768)
+	// QuantumReady indicates whether the endpoint has a post-quantum key
+	// exchange (PQCReadiness is PQCReady or PQCFull)
 	// +optional
 	QuantumReady bool `json:"quantumReady"`
 
@@ -329,8 +351,9 @@ type TLSComplianceReportStatus struct {
 	PQCPreferred *bool `json:"pqcPreferred,omitempty"`
 
 	// PQCReadiness classifies the endpoint's post-quantum cryptography readiness:
-	// PQCReady (TLS 1.3 + hybrid ML-KEM), TLS13Capable (TLS 1.3 without ML-KEM),
-	// LegacyTLS (TLS 1.2 or older only), or NoPQC (no TLS detected)
+	// PQCFull (ML-KEM key exchange + fully PQ certificate chain), PQCReady
+	// (TLS 1.3 + ML-KEM), TLS13Capable (TLS 1.3 without ML-KEM), LegacyTLS
+	// (TLS 1.2 or older only), or NoPQC (no TLS detected)
 	// +optional
 	PQCReadiness PQCReadiness `json:"pqcReadiness,omitempty"`
 

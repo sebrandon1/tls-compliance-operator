@@ -61,12 +61,7 @@ var knownStatuses = []securityv1alpha1.ComplianceStatus{
 }
 
 // knownPQCReadiness defines the deterministic order for PQC readiness output.
-var knownPQCReadiness = []securityv1alpha1.PQCReadiness{
-	securityv1alpha1.PQCReadinessPQCReady,
-	securityv1alpha1.PQCReadinessTLS13Capable,
-	securityv1alpha1.PQCReadinessLegacyTLS,
-	securityv1alpha1.PQCReadinessNoPQC,
-}
+var knownPQCReadiness = securityv1alpha1.PQCReadinessLevels
 
 // tlsCapableStatuses defines which ComplianceStatus values represent endpoints
 // that actively attempted or completed a TLS handshake.
@@ -211,7 +206,9 @@ func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Tim
 		compliant := s.ByStatus[securityv1alpha1.ComplianceStatusCompliant]
 		s.CompliancePercent = float64(compliant) / float64(s.TLSCapable) * 100
 		s.ForwardSecrecyPercent = float64(s.ForwardSecrecyCount) / float64(s.TLSCapable) * 100
-		pqcReady := s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCReady]
+		// PQCFull endpoints also have a PQ key exchange, so they count as ready.
+		pqcReady := s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCReady] +
+			s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCFull]
 		s.PQCReadyPercent = float64(pqcReady) / float64(s.TLSCapable) * 100
 	}
 
