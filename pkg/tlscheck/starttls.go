@@ -412,6 +412,9 @@ func (c *TLSChecker) probeSTARTTLS(ctx context.Context, addr, host string, proto
 	if !anySuccess {
 		return nil
 	}
+	c.detectPQGroups(ctx, result, addr, host, func(conn net.Conn) error {
+		return upgradeSTARTTLS(conn, proto)
+	})
 	return result
 }
 

@@ -1322,8 +1322,52 @@ func TestTLSChecker_ProbePQGroups_Unreachable(t *testing.T) {
 	addr := listener.Addr().String()
 	_ = listener.Close()
 
-	if got := NewTLSChecker(time.Second).probePQGroups(context.Background(), addr, "127.0.0.1", ""); got != nil {
+	if got := NewTLSChecker(time.Second).probePQGroups(context.Background(), addr, "127.0.0.1", "", nil); got != nil {
 		t.Errorf("probePQGroups() = %v, want nil", got)
+	}
+}
+
+func TestTLSChecker_TLS13Handshake_STARTTLSFailures(t *testing.T) {
+	upgradeOK := func(net.Conn) error { return nil }
+
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	closedAddr := closed.Addr().String()
+	_ = closed.Close()
+
+	open, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = open.Close() })
+	go func() {
+		for {
+			conn, err := open.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+
+	tests := []struct {
+		name    string
+		addr    string
+		upgrade func(net.Conn) error
+	}{
+		{name: "dial fails", addr: closedAddr, upgrade: upgradeOK},
+		{name: "upgrade fails", addr: open.Addr().String(), upgrade: func(net.Conn) error { return errors.New("no STARTTLS") }},
+		{name: "handshake fails", addr: open.Addr().String(), upgrade: upgradeOK},
+	}
+	c := NewTLSChecker(time.Second)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, ok := c.tls13Handshake(context.Background(), tt.addr, "127.0.0.1", PQGroups[:1], tt.upgrade); ok {
+				t.Error("tls13Handshake() ok = true, want false")
+			}
+		})
 	}
 }
 
