@@ -10,8 +10,10 @@ resources, Pods, and `TLSComplianceTarget` CRs) and probes TLS versions,
 ciphers, certificates, and post-quantum (ML-KEM) readiness. Results are stored
 as `TLSComplianceReport` CRs, Kubernetes events, and Prometheus metrics.
 
-Compliance statuses, PQC levels, and scan flow are documented in
-[docs/architecture.md](docs/architecture.md).
+Compliance statuses and scan flow are documented in
+[docs/architecture.md](docs/architecture.md). PQC readiness levels, PQ group
+probing and the CNSA 2.0 policy are in [docs/pqc-mlkem.md](docs/pqc-mlkem.md)
+and [docs/pqc-migration.md](docs/pqc-migration.md).
 
 ## Commands
 
@@ -72,7 +74,10 @@ Requires **Go 1.27.4+**.
 | `pkg/tlsprofile/` | OpenShift TLS security profiles |
 | `pkg/fips/` | FIPS mode detection (procfs + Go runtime check) |
 | `pkg/hostvalidation/` | Reserved/internal host checks before probing targets |
+| `pkg/pqcpolicy/` | Grades check results against post-quantum policies (`--pqc-policy=cnsa2`) |
+| `pkg/policy/` | Maps discovered endpoints to their component TLS profile (`--policy-configmap`) |
 | `internal/metrics/` | Prometheus metrics |
+| `internal/notify/` | Webhook notifications for compliance status changes |
 | `test/e2e/`, `test/parity/`, `test/testserver/` | Integration and fixture tests |
 
 One `EndpointReconciler`, registered as a controller per kind
