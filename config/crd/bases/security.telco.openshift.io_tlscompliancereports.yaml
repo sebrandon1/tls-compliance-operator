@@ -193,6 +193,23 @@ spec:
                     description: ChainLength is the number of certificates in the
                       peer certificate chain
                     type: integer
+                  chainPQC:
+                    description: |-
+                      ChainPQC classifies the presented chain's use of post-quantum signatures:
+                      Full (leaf key and every signature are ML-DSA or SLH-DSA), Partial (some
+                      are), or None (classical only)
+                    enum:
+                    - Full
+                    - Partial
+                    - None
+                    type: string
+                  chainSignatureAlgorithms:
+                    description: |-
+                      ChainSignatureAlgorithms lists the signature algorithm of each presented
+                      certificate, leaf first (e.g. ML-DSA-65, SHA256-RSA)
+                    items:
+                      type: string
+                    type: array
                   daysUntilExpiry:
                     description: DaysUntilExpiry is the number of days until the certificate
                       expires
@@ -233,8 +250,9 @@ spec:
                     format: date-time
                     type: string
                   publicKeyAlgorithm:
-                    description: PublicKeyAlgorithm is the certificate's public key
-                      algorithm (e.g. RSA, ECDSA, Ed25519)
+                    description: |-
+                      PublicKeyAlgorithm is the certificate's public key algorithm (e.g. RSA,
+                      ECDSA, Ed25519, or a post-quantum parameter set such as ML-DSA-65)
                     type: string
                   publicKeyBits:
                     description: PublicKeyBits is the size of the public key in bits
@@ -244,8 +262,9 @@ spec:
                       lowercase hex
                     type: string
                   signatureAlgorithm:
-                    description: SignatureAlgorithm is the algorithm used to sign
-                      the certificate (e.g. SHA256-RSA, ECDSA-SHA256)
+                    description: |-
+                      SignatureAlgorithm is the algorithm used to sign the certificate (e.g.
+                      SHA256-RSA, ECDSA-SHA256, ML-DSA-87, SLH-DSA-SHA2-128s)
                     type: string
                   subject:
                     description: Subject is the certificate subject

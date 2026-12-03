@@ -3114,3 +3114,32 @@ func TestPrintReportDetail_PQGroups(t *testing.T) {
 		t.Error("expected no PQ groups line when none are supported")
 	}
 }
+
+func TestPrintReportDetail_PQCertificate(t *testing.T) {
+	report := securityv1alpha1.TLSComplianceReport{}
+	report.Name = "test-report"
+	report.Spec.Host = "example.com"
+	report.Spec.Port = 443
+	report.Status.CertificateInfo = &securityv1alpha1.CertificateInfo{
+		PublicKeyAlgorithm:       "ML-DSA-65",
+		SignatureAlgorithm:       "ML-DSA-87",
+		ChainLength:              2,
+		ChainPQC:                 "Partial",
+		ChainSignatureAlgorithms: []string{"ML-DSA-87", "SHA256-RSA"},
+	}
+
+	output := captureStdout(t, func() {
+		_ = printReportDetail(&report)
+	})
+	for _, want := range []string{
+		"Public Key:       ML-DSA-65\n",
+		"PQ Chain:         Partial (signatures, leaf first: ML-DSA-87, SHA256-RSA)",
+	} {
+		if !strings.Contains(output, want) {
+			t.Errorf("expected %q in output:\n%s", want, output)
+		}
+	}
+	if strings.Contains(output, "(0 bits)") {
+		t.Error("expected no bit count for a post-quantum key")
+	}
+}

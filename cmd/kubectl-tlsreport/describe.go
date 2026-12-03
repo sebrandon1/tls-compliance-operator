@@ -134,13 +134,21 @@ func printReportDetail(r *securityv1alpha1.TLSComplianceReport, writers ...io.Wr
 			_, _ = fmt.Fprintf(w, "  Trust Error:      %s\n", cert.TrustError)
 		}
 		if cert.PublicKeyAlgorithm != "" {
-			_, _ = fmt.Fprintf(w, "  Public Key:       %s (%d bits)\n", cert.PublicKeyAlgorithm, cert.PublicKeyBits)
+			if cert.PublicKeyBits > 0 {
+				_, _ = fmt.Fprintf(w, "  Public Key:       %s (%d bits)\n", cert.PublicKeyAlgorithm, cert.PublicKeyBits)
+			} else {
+				// Post-quantum keys (ML-DSA, SLH-DSA) have no meaningful bit length.
+				_, _ = fmt.Fprintf(w, "  Public Key:       %s\n", cert.PublicKeyAlgorithm)
+			}
 		}
 		if cert.SignatureAlgorithm != "" {
 			_, _ = fmt.Fprintf(w, "  Signature Alg:    %s\n", cert.SignatureAlgorithm)
 		}
 		if cert.ChainLength > 0 {
 			_, _ = fmt.Fprintf(w, "  Chain Length:     %d\n", cert.ChainLength)
+		}
+		if cert.ChainPQC != "" {
+			_, _ = fmt.Fprintf(w, "  PQ Chain:         %s (signatures, leaf first: %s)\n", cert.ChainPQC, strings.Join(cert.ChainSignatureAlgorithms, ", "))
 		}
 		if len(cert.DNSNames) > 0 {
 			_, _ = fmt.Fprintf(w, "  DNS Names:        %s\n", strings.Join(cert.DNSNames, ", "))

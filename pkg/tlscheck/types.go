@@ -127,6 +127,12 @@ type CertificateDetails struct {
 	SerialNumber       string
 	Fingerprint        string
 	IPAddresses        []string
+	// ChainPQC classifies the presented chain's use of post-quantum
+	// signatures (Full, Partial or None).
+	ChainPQC ChainPQC
+	// ChainSignatureAlgorithms lists the signature algorithm of each presented
+	// certificate, leaf first.
+	ChainSignatureAlgorithms []string
 	// Trusted reports whether the chain verified against the configured trust
 	// roots. Nil means trust verification was not requested.
 	Trusted *bool
@@ -162,9 +168,9 @@ func ParseCertificate(cert *x509.Certificate, hostname string) *CertificateDetai
 		IsExpired:          now.After(cert.NotAfter),
 		DaysUntilExpiry:    daysUntilExpiry,
 		HostnameMatch:      hostnameMatch,
-		PublicKeyAlgorithm: cert.PublicKeyAlgorithm.String(),
+		PublicKeyAlgorithm: publicKeyAlgorithmName(cert),
 		PublicKeyBits:      publicKeyBits(cert),
-		SignatureAlgorithm: cert.SignatureAlgorithm.String(),
+		SignatureAlgorithm: signatureAlgorithmName(cert),
 		SerialNumber:       certSerialHex(cert),
 		Fingerprint:        certFingerprintSHA256(cert),
 		IPAddresses:        certIPAddresses(cert),

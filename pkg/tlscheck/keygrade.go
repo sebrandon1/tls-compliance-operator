@@ -10,10 +10,13 @@ import (
 type KeyStrengthGrade string
 
 const (
-	// KeyStrengthStrong indicates RSA >= 3072 bits, ECDSA >= 256 bits, or Ed25519.
+	// KeyStrengthStrong indicates RSA >= 3072 bits, ECDSA >= 256 bits, Ed25519,
+	// or a post-quantum key of NIST category 3 or higher (ML-DSA-65/87,
+	// SLH-DSA-192/256).
 	KeyStrengthStrong KeyStrengthGrade = "Strong"
-	// KeyStrengthAcceptable indicates RSA 2048 bits: not a finding, but below
-	// the recommended strength for long-lived certificates.
+	// KeyStrengthAcceptable indicates RSA 2048 bits or a post-quantum key below
+	// NIST category 3 (ML-DSA-44, SLH-DSA-128): not a finding, but below the
+	// recommended strength for long-lived certificates.
 	KeyStrengthAcceptable KeyStrengthGrade = "Acceptable"
 	// KeyStrengthWeak indicates RSA < 2048 bits, ECDSA < 256 bits, or an
 	// MD5/SHA-1 certificate signature.
@@ -35,6 +38,7 @@ const (
 	minRSAStrongBits     = 3072
 	minRSAAcceptableBits = 2048
 	minECDSAStrongBits   = 256
+	minPQStrongCategory  = 3
 )
 
 // KeyStrengthAssessment is the assessed grade plus human-readable reasons for
@@ -60,6 +64,14 @@ func AssessKeyStrength(publicKeyAlgorithm string, publicKeyBits int, signatureAl
 
 func assessKey(publicKeyAlgorithm string, publicKeyBits int) KeyStrengthAssessment {
 	switch {
+	// ML-DSA and SLH-DSA carry no meaningful bit length; grade them by NIST
+	// security category. Category 3 and above (ML-DSA-65/87, SLH-DSA-192/256)
+	// is Strong; lower categories are Acceptable.
+	case IsPQSignatureAlgorithm(publicKeyAlgorithm):
+		if pqCategoryByName[publicKeyAlgorithm] >= minPQStrongCategory {
+			return KeyStrengthAssessment{Grade: KeyStrengthStrong}
+		}
+		return KeyStrengthAssessment{Grade: KeyStrengthAcceptable}
 	case strings.EqualFold(publicKeyAlgorithm, "RSA"):
 		switch {
 		case publicKeyBits <= 0:
