@@ -41,8 +41,11 @@ var managerImage = os.Getenv("IMG")
 
 func TestE2E(t *testing.T) {
 	if managerImage == "" {
-		// Build the manager image if not specified
-		managerImage = "tls-compliance-operator:test-e2e"
+		// Build the manager image if not specified. The name is fully
+		// qualified because podman stores short names as localhost/<name>,
+		// while the Kind node resolves them to docker.io/library/<name>,
+		// which leaves the manager pod in ImagePullBackOff (#766).
+		managerImage = "docker.io/library/tls-compliance-operator:test-e2e"
 
 		cmd := exec.Command("make", "docker-build", fmt.Sprintf("IMG=%s", managerImage))
 		cmd.Dir = projectRoot()

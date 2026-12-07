@@ -53,6 +53,18 @@ make run  # Uses your current kubeconfig
 make test-e2e  # Creates a Kind cluster, runs tests, cleans up
 ```
 
+With podman instead of docker, set Kind's podman provider:
+
+```bash
+KIND_EXPERIMENTAL_PROVIDER=podman make test-e2e
+# Run a subset by label:
+KIND_EXPERIMENTAL_PROVIDER=podman make test-e2e E2E_LABEL_FILTER=manager
+```
+
+If you pass your own `IMG`, use a fully qualified name (for example
+`docker.io/library/tls-compliance-operator:dev`). Podman stores short names
+as `localhost/<name>`, which the Kind node cannot find.
+
 ## Pull Request Process
 
 1. Fork the repository and create a branch from `main`
