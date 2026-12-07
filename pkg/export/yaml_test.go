@@ -18,10 +18,11 @@ package export
 
 import (
 	"bytes"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
-	"gopkg.in/yaml.v3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	sigsyaml "sigs.k8s.io/yaml"
 
@@ -36,7 +37,7 @@ func TestWriteYAML_Empty(t *testing.T) {
 	}
 
 	var result []JSONReport
-	if err := yaml.Unmarshal(buf.Bytes(), &result); err != nil {
+	if err := sigsyaml.Unmarshal(buf.Bytes(), &result); err != nil {
 		t.Fatalf("invalid YAML: %v", err)
 	}
 	if len(result) != 0 {
@@ -78,7 +79,7 @@ func TestWriteYAML_SingleReport(t *testing.T) {
 	}
 
 	var result []JSONReport
-	if err := yaml.Unmarshal(buf.Bytes(), &result); err != nil {
+	if err := sigsyaml.Unmarshal(buf.Bytes(), &result); err != nil {
 		t.Fatalf("invalid YAML: %v", err)
 	}
 
@@ -110,6 +111,36 @@ func TestWriteYAML_SingleReport(t *testing.T) {
 	}
 }
 
+// WriteYAML must use the same camelCase keys as WriteJSON, not the lowercased
+// Go field names yaml.v3 emits (#754).
+func TestWriteYAML_UsesJSONFieldNames(t *testing.T) {
+	reports := []securityv1alpha1.TLSComplianceReport{{
+		ObjectMeta: metav1.ObjectMeta{Name: "app-443-abcd1234"},
+		Spec:       securityv1alpha1.TLSComplianceReportSpec{Host: "app.example.com", Port: 443},
+		Status: securityv1alpha1.TLSComplianceReportStatus{
+			ComplianceStatus: securityv1alpha1.ComplianceStatusCompliant,
+			ForwardSecrecy:   true,
+			CertificateInfo:  &securityv1alpha1.CertificateInfo{ChainSignatureAlgorithms: []string{"ML-DSA-87"}},
+		},
+	}}
+
+	var buf bytes.Buffer
+	if err := WriteYAML(&buf, reports); err != nil {
+		t.Fatalf("WriteYAML: %v", err)
+	}
+	out := buf.String()
+	for _, key := range []string{"crName: app-443-abcd1234", "forwardSecrecy: true", "chainSignatureAlgorithms:"} {
+		if !strings.Contains(out, key) {
+			t.Errorf("YAML output missing %q:\n%s", key, out)
+		}
+	}
+	for _, key := range []string{"crname:", "forwardsecrecy:", "chainsignaturealgs:"} {
+		if strings.Contains(out, key) {
+			t.Errorf("YAML output has lowercased Go field name %q:\n%s", key, out)
+		}
+	}
+}
+
 func TestWriteYAML_NoCertificate(t *testing.T) {
 	reports := []securityv1alpha1.TLSComplianceReport{
 		{
@@ -133,7 +164,7 @@ func TestWriteYAML_NoCertificate(t *testing.T) {
 	}
 
 	var result []JSONReport
-	if err := yaml.Unmarshal(buf.Bytes(), &result); err != nil {
+	if err := sigsyaml.Unmarshal(buf.Bytes(), &result); err != nil {
 		t.Fatalf("invalid YAML: %v", err)
 	}
 
@@ -177,7 +208,7 @@ func TestWriteYAML_MultipleReports(t *testing.T) {
 	}
 
 	var result []JSONReport
-	if err := yaml.Unmarshal(buf.Bytes(), &result); err != nil {
+	if err := sigsyaml.Unmarshal(buf.Bytes(), &result); err != nil {
 		t.Fatalf("invalid YAML: %v", err)
 	}
 
@@ -203,4 +234,24 @@ func TestWriteRawYAML_RoundTrip(t *testing.T) {
 		t.Fatalf("unmarshal raw YAML: %v\n%s", err, buf.String())
 	}
 	assertRawReportRoundTrip(t, reports)
+}
+
+func TestWriteYAML_WriteErrors(t *testing.T) {
+	reports := []securityv1alpha1.TLSComplianceReport{{Spec: securityv1alpha1.TLSComplianceReportSpec{Host: "a", Port: 443}}}
+	tests := []struct {
+		name    string
+		write   func(io.Writer, []securityv1alpha1.TLSComplianceReport) error
+		wantErr string
+	}{
+		{"flattened", WriteYAML, "writing YAML"},
+		{"raw", WriteRawYAML, "writing raw YAML"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.write(failingWriter{}, reports)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
 }

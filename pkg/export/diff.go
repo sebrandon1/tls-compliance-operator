@@ -28,7 +28,7 @@ import (
 	"strings"
 
 	"github.com/sebrandon1/go-toolbox/cliout"
-	"github.com/sebrandon1/go-toolbox/yamlx"
+	sigsyaml "sigs.k8s.io/yaml"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
 )
@@ -92,7 +92,9 @@ func LoadSnapshot(data []byte) ([]JSONReport, error) {
 		return reports, nil
 	}
 
-	if err := yamlx.Unmarshal(data, &reports); err != nil {
+	// sigs.k8s.io/yaml decodes via encoding/json, whose case-insensitive key
+	// matching also reads snapshots written with lowercased keys before #754.
+	if err := sigsyaml.Unmarshal(data, &reports); err != nil {
 		return nil, fmt.Errorf("parsing YAML snapshot: %w", err)
 	}
 	return reports, nil

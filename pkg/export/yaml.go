@@ -20,25 +20,30 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/sebrandon1/go-toolbox/yamlx"
 	sigsyaml "sigs.k8s.io/yaml"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
 )
 
-// WriteYAML writes TLSComplianceReport items as YAML to the given writer.
+// WriteYAML writes TLSComplianceReport items as YAML to the given writer,
+// using the same camelCase keys as WriteJSON.
 func WriteYAML(w io.Writer, reports []securityv1alpha1.TLSComplianceReport) error {
-	return yamlx.Print(w, ToJSONReports(reports))
+	return writeYAML(w, ToJSONReports(reports), "YAML")
 }
 
 // WriteRawYAML writes the full TLSComplianceReport objects as YAML.
 func WriteRawYAML(w io.Writer, reports []securityv1alpha1.TLSComplianceReport) error {
-	data, err := sigsyaml.Marshal(withReportTypeMeta(reports))
+	return writeYAML(w, withReportTypeMeta(reports), "raw YAML")
+}
+
+// writeYAML marshals v with sigs.k8s.io/yaml, which honors json tags.
+func writeYAML(w io.Writer, v any, kind string) error {
+	data, err := sigsyaml.Marshal(v)
 	if err != nil {
-		return fmt.Errorf("encoding raw YAML: %w", err)
+		return fmt.Errorf("encoding %s: %w", kind, err)
 	}
 	if _, err := w.Write(data); err != nil {
-		return fmt.Errorf("writing raw YAML: %w", err)
+		return fmt.Errorf("writing %s: %w", kind, err)
 	}
 	return nil
 }

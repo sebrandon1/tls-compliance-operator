@@ -27,7 +27,8 @@ import (
 )
 
 // JSONReport is the structured representation of a single TLS compliance report,
-// used by both JSON and YAML export (yaml.v3 falls back to json tags).
+// used by both JSON and YAML export (YAML is written with sigs.k8s.io/yaml,
+// which honors the json tags).
 type JSONReport struct {
 	CRName                  string                            `json:"crName"`
 	Host                    string                            `json:"host"`
