@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"testing"
 	"time"
 )
@@ -998,5 +999,33 @@ func TestResolveSTARTTLS_FlagOverrideBeatsDefault(t *testing.T) {
 	// An unmapped port still uses the built-in table.
 	if proto, ok := c.resolveSTARTTLS(5432); !ok || proto != starttlsProtocolPostgres {
 		t.Errorf("resolveSTARTTLS(5432) = %v, %v; want the default postgres", proto, ok)
+	}
+}
+
+// TestCheckEndpoint_STARTTLS_PQGroups checks that PQ group enumeration runs
+// over STARTTLS-upgraded connections, so ML-KEM support and the groups that
+// policies such as CNSA 2.0 grade are reported for STARTTLS endpoints too.
+func TestCheckEndpoint_STARTTLS_PQGroups(t *testing.T) {
+	cert, _ := generateTestCert(t)
+	host, port, cleanup := startSTARTTLSServer(t, starttlsProtocolSMTP, cert)
+	defer cleanup()
+
+	result, err := checkerWithSTARTTLSOverride(3*time.Second, port, starttlsProtocolSMTP).CheckEndpoint(context.Background(), host, port)
+	if err != nil {
+		t.Fatalf("CheckEndpoint() error = %v", err)
+	}
+	if !result.SupportsTLS13 {
+		t.Fatal("expected TLS 1.3 over STARTTLS")
+	}
+	if !result.MLKEMSupported {
+		t.Error("MLKEMSupported = false, want true over STARTTLS")
+	}
+	for _, want := range []string{"X25519MLKEM768", "SecP384r1MLKEM1024"} {
+		if !slices.Contains(result.SupportedPQGroups, want) {
+			t.Errorf("SupportedPQGroups = %v, want it to contain %s", result.SupportedPQGroups, want)
+		}
+	}
+	if result.PQPreferred == nil || !*result.PQPreferred {
+		t.Errorf("PQPreferred = %v, want true", result.PQPreferred)
 	}
 }
