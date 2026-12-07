@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 	"github.com/sebrandon1/tls-compliance-operator/internal/metrics"
@@ -27,7 +28,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
@@ -382,4 +385,45 @@ func hostSeriesCount(t *testing.T, c prometheus.Collector, host string) int {
 		}
 	}
 	return n
+}
+
+// TestRecordCheckMetrics_EventsUseFreshReport guards against reading the report
+// back from the informer cache right after its status was written: the cached
+// copy still holds the previous readiness, so no transition event was emitted.
+func TestRecordCheckMetrics_EventsUseFreshReport(t *testing.T) {
+	scheme := newTestScheme()
+	report := func(readiness securityv1alpha1.PQCReadiness) *securityv1alpha1.TLSComplianceReport {
+		cr := &securityv1alpha1.TLSComplianceReport{ObjectMeta: metav1.ObjectMeta{Name: "fresh-report"}}
+		cr.Spec.Host, cr.Spec.Port = "fresh.example", 8443
+		cr.Status.ComplianceStatus = securityv1alpha1.ComplianceStatusCompliant
+		cr.Status.PQCReadiness = readiness
+		return cr
+	}
+	stale := report(securityv1alpha1.PQCReadinessPQCFull)
+	fresh := fake.NewClientBuilder().WithScheme(scheme).WithObjects(report(securityv1alpha1.PQCReadinessPQCReady)).Build()
+	cached := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Get: func(_ context.Context, _ client.WithWatch, _ client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
+			if cr, ok := obj.(*securityv1alpha1.TLSComplianceReport); ok {
+				stale.DeepCopyInto(cr)
+				return nil
+			}
+			return fmt.Errorf("unexpected Get of %T", obj)
+		},
+	}).Build()
+
+	recorder := events.NewFakeRecorder(10)
+	r := &EndpointReconciler{Client: cached, APIReader: fresh, Scheme: scheme, Recorder: recorder}
+	r.recordCheckMetrics(context.Background(), "fresh-report", "fresh.example", 8443,
+		&tlscheck.TLSCheckResult{SupportsTLS13: true}, &checkOutcome{
+			oldComplianceStatus: securityv1alpha1.ComplianceStatusCompliant,
+			oldPQCReadiness:     securityv1alpha1.PQCReadinessPQCFull,
+			pqcReadiness:        securityv1alpha1.PQCReadinessPQCReady,
+		})
+
+	for _, event := range drainEvents(recorder) {
+		if strings.Contains(event, EventReasonPQCNotReady) && strings.Contains(event, "from PQCFull to PQCReady") {
+			return
+		}
+	}
+	t.Error("expected a PQCNotReady event for PQCFull -> PQCReady when the cached report is stale")
 }

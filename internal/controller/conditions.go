@@ -111,8 +111,11 @@ func (r *EndpointReconciler) recordCheckMetrics(ctx context.Context, crName, hos
 		}
 	}
 
+	// Read the report through the API server, not the informer cache: the
+	// status was written moments ago and a stale cached copy still holds the
+	// old status, which hides every transition from events and webhooks.
 	var cr securityv1alpha1.TLSComplianceReport
-	if err := r.Get(ctx, client.ObjectKey{Name: crName}, &cr); err == nil {
+	if err := r.apiReader().Get(ctx, client.ObjectKey{Name: crName}, &cr); err == nil {
 		r.emitComplianceEvents(&cr, outcome.oldComplianceStatus, outcome.oldPQCReadiness, outcome.oldKeyStrength, result)
 		r.notifyStatusChange(ctx, &cr, outcome.oldComplianceStatus, outcome.oldPQCReadiness)
 	}
