@@ -20,6 +20,7 @@ If a flag is set on the command line, its environment variable is ignored.
 | `--scan-all-ports` | `TLS_COMPLIANCE_SCAN_ALL_PORTS` | bool | `false` | Scan all declared TCP container ports on pods, not just known TLS ports. Useful for discovering TLS on non-standard ports that the default heuristics miss. Increases scan time and may produce more `NoTLS` reports. HTTP health-probe ports are still skipped. |
 | `--discover-listening-ports` | `TLS_COMPLIANCE_DISCOVER_LISTENING_PORTS` | bool | `false` | Exec into each pod to read `/proc/net/tcp` and `/proc/net/tcp6` and scan every listening port, including ports not declared in `containerPorts`. Falls back to declared ports when exec fails. Requires `pods/exec` RBAC — see [Listening-port discovery](#listening-port-discovery). |
 
+| `--discover-starttls-ports` | `TLS_COMPLIANCE_DISCOVER_STARTTLS_PORTS` | bool | `true` | Treat STARTTLS ports (the built-in map below plus any `--starttls-ports` entries) as TLS ports during endpoint discovery, so Services and Pods exposing them get reports without an `--extra-tls-ports` entry. A port that offers neither TLS nor STARTTLS is reported as `NoTLS`. Set to `false` to discover only the default TLS ports, ports named `https`/`https-*`, and `--extra-tls-ports`. |
 | `--scan-host-ports` | `TLS_COMPLIANCE_SCAN_HOST_PORTS` | string | `""` | Scan the node's own LISTEN sockets in this range at `127.0.0.1`, as `<start>-<end>`. Requires `hostPID` and `hostNetwork`. See [Host-mode scanning](#host-mode-scanning). |
 | `--enumerate-ciphers` | `TLS_COMPLIANCE_ENUMERATE_CIPHERS` | bool | `true` | Enumerate all supported cipher suites per TLS version. When enabled, the operator performs multiple handshakes to discover every cipher suite each TLS version accepts. Disable for faster scans if you only need the first negotiated cipher. |
 | `--detect-cipher-preference` | `TLS_COMPLIANCE_DETECT_CIPHER_PREFERENCE` | bool | `false` | Detect whether TLS 1.2 endpoints prefer their own cipher order. Performs two extra handshakes offering the first two discovered suites in opposite orders; requires `--enumerate-ciphers` to have found at least two suites. The result is recorded as `status.serverPrefersOwnCiphers` on the report. |
@@ -32,6 +33,11 @@ the cleartext exchange. Built-in STARTTLS ports: SMTP 25/587, IMAP 143, LDAP
 389, PostgreSQL 5432, MySQL/MariaDB 3306/3307, POP3 110, LMTP 24, XMPP 5222,
 XMPP-server 5269, NNTP 119, Sieve 4190, FTP 21. Telnet has no standardized
 STARTTLS negotiation and is not scanned.
+
+These ports, and any port named in `--starttls-ports`, are discovered as
+TLS endpoints by default (`--discover-starttls-ports=true`). With the flag off,
+a STARTTLS port is scanned only when it is also listed in `--extra-tls-ports`
+or its Service/container port is named `https` or `https-*`.
 
 The `kubectl tlsreport` plugin only reads `TLSComplianceReport`s, so this flag
 applies to the manager only.

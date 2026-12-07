@@ -256,6 +256,8 @@ func TestValidateEnvValue(t *testing.T) {
 		{"invalid extra-tls-ports non-number", "extra-tls-ports", "abc", true},
 		{"invalid extra-tls-ports out of range", "extra-tls-ports", "70000", true},
 		{"invalid extra-tls-ports zero", "extra-tls-ports", "0", true},
+		{"valid discover-starttls-ports", "discover-starttls-ports", "false", false},
+		{"invalid discover-starttls-ports", "discover-starttls-ports", "maybe", true},
 		{"valid log-format text", "log-format", "text", false},
 		{"valid log-format json", "log-format", "json", false},
 		{"invalid log-format", "log-format", "xml", true},
@@ -296,6 +298,29 @@ func TestValidateEnvValue(t *testing.T) {
 				t.Errorf("validateEnvValue(%s, %s) error = %v, wantErr = %v", tc.flag, tc.value, err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestDiscoveryTLSPorts(t *testing.T) {
+	extra := map[int32]bool{9999: true}
+
+	on := discoveryTLSPorts(extra, true, map[int]string{2525: "smtp"})
+	for _, p := range []int32{9999, 25, 587, 389, 5432, 2525} {
+		if !on[p] {
+			t.Errorf("discover on: port %d missing from %v", p, on)
+		}
+	}
+	if extra[587] {
+		t.Error("discoveryTLSPorts mutated the --extra-tls-ports map")
+	}
+
+	off := discoveryTLSPorts(extra, false, map[int]string{2525: "smtp"})
+	if len(off) != 1 || !off[9999] {
+		t.Errorf("discover off: got %v, want only 9999", off)
+	}
+
+	if got := discoveryTLSPorts(nil, false, nil); got == nil || len(got) != 0 {
+		t.Errorf("no extras, discover off: got %v, want empty non-nil map", got)
 	}
 }
 
@@ -415,6 +440,27 @@ func TestResolveEnvConfig_ScanAllPorts(t *testing.T) {
 	val := fs.Lookup("scan-all-ports").Value.String()
 	if val != "true" {
 		t.Errorf("expected scan-all-ports=true, got %s", val)
+	}
+}
+
+// TLS_COMPLIANCE_DISCOVER_STARTTLS_PORTS must be able to turn off the
+// default-on STARTTLS port discovery (#755).
+func TestResolveEnvConfig_DiscoverSTARTTLSPorts(t *testing.T) {
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	fs.Bool("discover-starttls-ports", true, "")
+	_ = fs.Parse([]string{})
+
+	lookup := func(key string) (string, bool) {
+		if key == "TLS_COMPLIANCE_DISCOVER_STARTTLS_PORTS" {
+			return "false", true
+		}
+		return "", false
+	}
+
+	_ = resolveEnvConfig(fs, lookup)
+
+	if val := fs.Lookup("discover-starttls-ports").Value.String(); val != "false" {
+		t.Errorf("expected discover-starttls-ports=false, got %s", val)
 	}
 }
 
