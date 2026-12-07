@@ -23,6 +23,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -121,6 +122,7 @@ type operatorConfig struct {
 	notifyRetries          int
 	starttlsPortsStr       string
 	starttlsPorts          map[int]string
+	discoverSTARTTLSPorts  bool
 	enumerateCiphers       bool
 	detectCipherPreference bool
 	namespaceRateLimitsStr string
@@ -220,6 +222,8 @@ func registerOperatorFlags(fs *flag.FlagSet, cfg *operatorConfig) {
 	fs.StringVar(&cfg.starttlsPortsStr, "starttls-ports", "",
 		"Override STARTTLS port mappings as proto=port[:port][,proto=port...] "+
 			"(protocols: smtp, imap, ldap, postgres, mysql, pop3, lmtp, xmpp, xmpp-server, nntp, sieve, ftp)")
+	fs.BoolVar(&cfg.discoverSTARTTLSPorts, "discover-starttls-ports", true,
+		"Treat STARTTLS ports (the built-in map plus --starttls-ports) as TLS ports during endpoint discovery")
 	fs.StringVar(&cfg.scanHostPortsStr, "scan-host-ports", "",
 		"Scan the node's own LISTEN sockets in this range at 127.0.0.1 (start-end, e.g. 2000-30000); requires hostPID")
 	fs.BoolVar(&cfg.scanAllPorts, "scan-all-ports", false,
@@ -335,15 +339,17 @@ func validateConfig(cfg *operatorConfig) {
 		setupLog.Info("STARTTLS port overrides configured", "mappings", cfg.starttlsPortsStr)
 	}
 
+	var extraPorts map[int32]bool
 	if cfg.extraTLSPortsStr != "" {
 		ports, err := parsePortList(cfg.extraTLSPortsStr)
 		if err != nil {
 			setupLog.Error(err, "invalid --extra-tls-ports value")
 			os.Exit(1)
 		}
-		endpoint.SetExtraTLSPorts(ports)
+		extraPorts = ports
 		setupLog.Info("extra TLS ports configured", "ports", cfg.extraTLSPortsStr)
 	}
+	endpoint.SetExtraTLSPorts(discoveryTLSPorts(extraPorts, cfg.discoverSTARTTLSPorts, cfg.starttlsPorts))
 
 	endpoint.SetScanAllPorts(cfg.scanAllPorts)
 	if cfg.scanAllPorts {
@@ -1043,6 +1049,7 @@ var envFlagMapping = []struct {
 	{"TLS_COMPLIANCE_MAX_BACKOFF", "max-backoff"},
 	{"TLS_COMPLIANCE_EXTRA_TLS_PORTS", "extra-tls-ports"},
 	{"TLS_COMPLIANCE_STARTTLS_PORTS", "starttls-ports"},
+	{"TLS_COMPLIANCE_DISCOVER_STARTTLS_PORTS", "discover-starttls-ports"},
 	{"TLS_COMPLIANCE_SCAN_ALL_PORTS", "scan-all-ports"},
 	{"TLS_COMPLIANCE_DISCOVER_LISTENING_PORTS", "discover-listening-ports"},
 	{"TLS_COMPLIANCE_SCAN_HOST_PORTS", "scan-host-ports"},
@@ -1153,7 +1160,7 @@ func validateEnvValue(flagName, value string) error {
 		if value != "text" && value != "json" {
 			return fmt.Errorf("must be text or json, got %q", value)
 		}
-	case "run-once", "dry-run", "require-pqc", "fail-on-group-mismatch", "scan-all-ports", "discover-listening-ports", "enumerate-ciphers", "detect-cipher-preference", "metrics-per-endpoint":
+	case "run-once", "dry-run", "require-pqc", "fail-on-group-mismatch", "scan-all-ports", "discover-starttls-ports", "discover-listening-ports", "enumerate-ciphers", "detect-cipher-preference", "metrics-per-endpoint":
 		if value != "true" && value != "false" && value != "1" && value != "0" {
 			return fmt.Errorf("must be true or false, got %q", value)
 		}
@@ -1192,6 +1199,20 @@ func validateIntRange(value string, min, max int) error {
 		return fmt.Errorf("must be between %d and %d, got %d", min, max, v)
 	}
 	return nil
+}
+
+// discoveryTLSPorts returns the ports, beyond the built-in TLS ports, that
+// endpoint discovery treats as TLS: --extra-tls-ports, plus every STARTTLS
+// port when discoverSTARTTLS is set.
+func discoveryTLSPorts(extra map[int32]bool, discoverSTARTTLS bool, starttlsOverrides map[int]string) map[int32]bool {
+	ports := maps.Clone(extra)
+	if ports == nil {
+		ports = map[int32]bool{}
+	}
+	if discoverSTARTTLS {
+		maps.Copy(ports, tlscheck.STARTTLSPortSet(starttlsOverrides))
+	}
+	return ports
 }
 
 func parsePortList(value string) (map[int32]bool, error) {

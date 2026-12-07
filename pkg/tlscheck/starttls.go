@@ -118,6 +118,21 @@ func ParseSTARTTLSPorts(spec string) (map[int]string, error) {
 	return overrides, nil
 }
 
+// STARTTLSPortSet returns every port that resolves to a STARTTLS protocol:
+// the built-in map plus the ports in overrides (as from ParseSTARTTLSPorts).
+// Endpoint discovery uses it so these ports are scanned without an explicit
+// --extra-tls-ports entry.
+func STARTTLSPortSet(overrides map[int]string) map[int32]bool {
+	ports := make(map[int32]bool, len(defaultSTARTTLSPorts)+len(overrides))
+	for port := range defaultSTARTTLSPorts {
+		ports[int32(port)] = true
+	}
+	for port := range overrides {
+		ports[int32(port)] = true
+	}
+	return ports
+}
+
 // resolveSTARTTLS returns the STARTTLS protocol for a port, checking
 // any test-injected override before falling back to the built-in map.
 func (c *TLSChecker) resolveSTARTTLS(port int) (starttlsProtocol, bool) {

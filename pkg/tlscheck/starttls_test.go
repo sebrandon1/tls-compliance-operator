@@ -924,6 +924,23 @@ func TestCheckEndpoint_STARTTLS_NewProtocols(t *testing.T) {
 	}
 }
 
+func TestSTARTTLSPortSet(t *testing.T) {
+	got := STARTTLSPortSet(nil)
+	if len(got) != len(defaultSTARTTLSPorts) {
+		t.Errorf("built-in set has %d ports, want %d", len(got), len(defaultSTARTTLSPorts))
+	}
+	for port := range defaultSTARTTLSPorts {
+		if !got[int32(port)] {
+			t.Errorf("built-in port %d missing", port)
+		}
+	}
+
+	got = STARTTLSPortSet(map[int]string{2525: "smtp", 587: "smtp"})
+	if !got[2525] || !got[587] || len(got) != len(defaultSTARTTLSPorts)+1 {
+		t.Errorf("with overrides: got %d ports (2525=%v), want built-ins plus 2525", len(got), got[2525])
+	}
+}
+
 func TestParseSTARTTLSPorts(t *testing.T) {
 	tests := []struct {
 		name    string
