@@ -263,6 +263,30 @@ func TestLoadSnapshot_JSONAndYAMLRoundTrip(t *testing.T) {
 	}
 }
 
+// Snapshots written before #754 used lowercased Go field names; they must
+// still load so `diff` can compare them with new exports.
+func TestLoadSnapshot_LegacyLowercasedYAML(t *testing.T) {
+	legacy := []byte(`- crname: app-443-abcd1234
+  host: app.example.com
+  port: "443"
+  compliance: Compliant
+  forwardsecrecy: true
+  pqcreadiness: PQCReady
+`)
+	loaded, err := LoadSnapshot(legacy)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	if len(loaded) != 1 {
+		t.Fatalf("loaded %d reports, want 1", len(loaded))
+	}
+	r := loaded[0]
+	if r.CRName != "app-443-abcd1234" || r.Host != "app.example.com" || r.Port != "443" ||
+		r.Compliance != "Compliant" || !r.ForwardSecrecy || r.PQCReadiness != "PQCReady" {
+		t.Errorf("legacy snapshot = %+v", r)
+	}
+}
+
 func TestLoadSnapshot_Errors(t *testing.T) {
 	if _, err := LoadSnapshot(nil); err == nil || !strings.Contains(err.Error(), "empty snapshot") {
 		t.Errorf("nil: %v", err)
