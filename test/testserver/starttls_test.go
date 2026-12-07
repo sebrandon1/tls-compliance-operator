@@ -19,6 +19,7 @@ package main
 import (
 	"bufio"
 	"crypto/ecdsa"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -429,5 +430,74 @@ func TestBuildTLSConfig_MLDSACertificate(t *testing.T) {
 	}
 	if _, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", certKeyType: "rsa512"}); err == nil {
 		t.Error("buildTLSConfig() expected an error for an unknown CERT_KEY_TYPE")
+	}
+}
+
+func TestBuildTLSConfig_RSACertificate(t *testing.T) {
+	for keyType, wantBits := range map[string]int{"rsa-2048": 2048, "rsa-3072": 3072} {
+		cfg, err := buildTLSConfig(config{minVersion: "1.2", maxVersion: "1.3", certCN: "testserver", certKeyType: keyType})
+		if err != nil {
+			t.Fatalf("buildTLSConfig(%s) error = %v", keyType, err)
+		}
+		cert, err := x509.ParseCertificate(cfg.Certificates[0].Certificate[0])
+		if err != nil {
+			t.Fatalf("parse %s certificate: %v", keyType, err)
+		}
+		pub, ok := cert.PublicKey.(*rsa.PublicKey)
+		if !ok || pub.N.BitLen() != wantBits {
+			t.Errorf("%s: public key = %T, want RSA-%d", keyType, cert.PublicKey, wantBits)
+		}
+	}
+}
+
+func TestBuildTLSConfig_CertChain(t *testing.T) {
+	tests := []struct {
+		chain            string
+		wantCA, wantLeaf x509.PublicKeyAlgorithm
+		wantLeafSignedBy x509.SignatureAlgorithm
+	}{
+		{"mldsa87/ecdsa", x509.MLDSA, x509.ECDSA, x509.MLDSA87},
+		{"ecdsa/mldsa87", x509.ECDSA, x509.MLDSA, x509.ECDSAWithSHA256},
+		{"rsa-3072/ecdsa-p384", x509.RSA, x509.ECDSA, x509.SHA256WithRSA},
+	}
+	for _, tt := range tests {
+		t.Run(tt.chain, func(t *testing.T) {
+			cfg, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", certChain: tt.chain})
+			if err != nil {
+				t.Fatalf("buildTLSConfig() error = %v", err)
+			}
+			raw := cfg.Certificates[0].Certificate
+			if len(raw) != 2 {
+				t.Fatalf("presented %d certificates, want leaf + CA", len(raw))
+			}
+			leaf, err := x509.ParseCertificate(raw[0])
+			if err != nil {
+				t.Fatalf("parse leaf: %v", err)
+			}
+			ca, err := x509.ParseCertificate(raw[1])
+			if err != nil {
+				t.Fatalf("parse CA: %v", err)
+			}
+			if leaf.PublicKeyAlgorithm != tt.wantLeaf || ca.PublicKeyAlgorithm != tt.wantCA {
+				t.Errorf("leaf/CA key = %v/%v, want %v/%v", leaf.PublicKeyAlgorithm, ca.PublicKeyAlgorithm, tt.wantLeaf, tt.wantCA)
+			}
+			if leaf.SignatureAlgorithm != tt.wantLeafSignedBy {
+				t.Errorf("leaf signature = %v, want %v", leaf.SignatureAlgorithm, tt.wantLeafSignedBy)
+			}
+			if !ca.IsCA || leaf.IsCA {
+				t.Errorf("IsCA leaf=%v CA=%v, want false/true", leaf.IsCA, ca.IsCA)
+			}
+			if err := leaf.CheckSignatureFrom(ca); err != nil {
+				t.Errorf("leaf is not signed by the presented CA: %v", err)
+			}
+		})
+	}
+}
+
+func TestBuildTLSConfig_InvalidCertChain(t *testing.T) {
+	for _, chain := range []string{"mldsa87", "/ecdsa", "ecdsa/", "rsa512/ecdsa", "ecdsa/rsa512"} {
+		if _, err := buildTLSConfig(config{minVersion: "1.3", maxVersion: "1.3", certCN: "testserver", certChain: chain}); err == nil {
+			t.Errorf("buildTLSConfig(CERT_CHAIN=%q) expected an error", chain)
+		}
 	}
 }

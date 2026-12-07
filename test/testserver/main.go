@@ -1,15 +1,16 @@
 package main
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"log"
 	"math/big"
@@ -84,6 +85,7 @@ type config struct {
 	disableMLKEM     bool
 	kexGroups        string
 	certKeyType      string
+	certChain        string
 	port             int
 	listenAddr       string
 	certExpired      bool
@@ -100,6 +102,7 @@ func loadConfig() config {
 		disableMLKEM:     envOrDefault("DISABLE_MLKEM", "false") == "true",
 		kexGroups:        os.Getenv("KEX_GROUPS"),
 		certKeyType:      envOrDefault("CERT_KEY_TYPE", "ecdsa"),
+		certChain:        os.Getenv("CERT_CHAIN"),
 		certExpired:      envOrDefault("CERT_EXPIRED", "false") == "true",
 		certCN:           envOrDefault("CERT_CN", "tls-test-server"),
 		starttlsProtocol: envOrDefault("STARTTLS_PROTOCOL", ""),
@@ -262,31 +265,90 @@ func generateSelfSignedCert(cfg config) (tls.Certificate, error) {
 		}
 	}
 
-	if params, ok := mldsaKeyTypes[cfg.certKeyType]; ok {
-		return selfSignedMLDSA(template, params)
+	if cfg.certChain != "" {
+		return caIssuedCert(template, cfg.certChain)
 	}
-	curve, ok := ecdsaKeyTypes[cfg.certKeyType]
-	if !ok {
-		return tls.Certificate{}, fmt.Errorf("unknown CERT_KEY_TYPE: %s", cfg.certKeyType)
+	key, err := newKey(cfg.certKeyType)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("CERT_KEY_TYPE: %w", err)
 	}
-	key, err := ecdsa.GenerateKey(curve(), rand.Reader)
+	template.KeyUsage = leafKeyUsage(key)
+	certDER, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("creating %s certificate: %w", cfg.certKeyType, err)
+	}
+	return tls.Certificate{Certificate: [][]byte{certDER}, PrivateKey: key}, nil
+}
+
+// caIssuedCert issues a leaf for template from a fresh CA, as set by a
+// CERT_CHAIN value of the form "<ca key type>/<leaf key type>" (for example
+// "mldsa87/ecdsa"). The server presents leaf and CA, so mixing a PQ and a
+// classical key type yields a Partial post-quantum chain.
+func caIssuedCert(template *x509.Certificate, chain string) (tls.Certificate, error) {
+	caType, leafType, ok := strings.Cut(chain, "/")
+	if !ok || caType == "" || leafType == "" {
+		return tls.Certificate{}, fmt.Errorf("invalid CERT_CHAIN %q: want <ca key type>/<leaf key type>", chain)
+	}
+	caKey, err := newKey(caType)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("CERT_CHAIN CA: %w", err)
+	}
+	leafKey, err := newKey(leafType)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("CERT_CHAIN leaf: %w", err)
+	}
+
+	caTemplate := &x509.Certificate{
+		SerialNumber:          newSerial(),
+		Subject:               pkix.Name{CommonName: template.Subject.CommonName + "-ca"},
+		NotBefore:             template.NotBefore,
+		NotAfter:              template.NotAfter,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTemplate, caTemplate, caKey.Public(), caKey)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("creating %s CA certificate: %w", caType, err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
 	if err != nil {
 		return tls.Certificate{}, err
 	}
 
-	certDER, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	template.KeyUsage = leafKeyUsage(leafKey)
+	leafDER, err := x509.CreateCertificate(rand.Reader, template, caCert, leafKey.Public(), caKey)
 	if err != nil {
-		return tls.Certificate{}, err
+		return tls.Certificate{}, fmt.Errorf("creating %s leaf certificate: %w", leafType, err)
 	}
+	return tls.Certificate{Certificate: [][]byte{leafDER, caDER}, PrivateKey: leafKey}, nil
+}
 
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER})
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return tls.Certificate{}, err
+// newKey generates a private key for a CERT_KEY_TYPE or CERT_CHAIN key type.
+func newKey(keyType string) (crypto.Signer, error) {
+	if params, ok := mldsaKeyTypes[keyType]; ok {
+		key, err := mldsa.GenerateKey(params())
+		if err != nil {
+			return nil, fmt.Errorf("generating %s key: %w", keyType, err)
+		}
+		return key, nil
 	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	if bits, ok := rsaKeyTypes[keyType]; ok {
+		return rsa.GenerateKey(rand.Reader, bits)
+	}
+	if curve, ok := ecdsaKeyTypes[keyType]; ok {
+		return ecdsa.GenerateKey(curve(), rand.Reader)
+	}
+	return nil, fmt.Errorf("unknown key type: %s", keyType)
+}
 
-	return tls.X509KeyPair(certPEM, keyPEM)
+// leafKeyUsage returns the key usage for a server certificate. ML-DSA keys
+// only sign; RSA and ECDSA keep KeyEncipherment as before.
+func leafKeyUsage(key crypto.Signer) x509.KeyUsage {
+	if _, ok := key.(*mldsa.PrivateKey); ok {
+		return x509.KeyUsageDigitalSignature
+	}
+	return x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment
 }
 
 func newSerial() *big.Int {
@@ -338,25 +400,15 @@ var ecdsaKeyTypes = map[string]func() elliptic.Curve{
 	"ecdsa-p384": elliptic.P384,
 }
 
+// rsaKeyTypes maps CERT_KEY_TYPE values to RSA modulus sizes.
+var rsaKeyTypes = map[string]int{
+	"rsa-2048": 2048,
+	"rsa-3072": 3072,
+}
+
 // mldsaKeyTypes maps CERT_KEY_TYPE values to ML-DSA parameter sets.
 var mldsaKeyTypes = map[string]func() mldsa.Parameters{
 	"mldsa44": mldsa.MLDSA44,
 	"mldsa65": mldsa.MLDSA65,
 	"mldsa87": mldsa.MLDSA87,
-}
-
-// selfSignedMLDSA issues a self-signed certificate for template with a fresh
-// ML-DSA key, so the whole presented chain is post-quantum.
-func selfSignedMLDSA(template *x509.Certificate, params func() mldsa.Parameters) (tls.Certificate, error) {
-	key, err := mldsa.GenerateKey(params())
-	if err != nil {
-		return tls.Certificate{}, fmt.Errorf("generating ML-DSA key: %w", err)
-	}
-	// ML-DSA keys sign; they cannot encipher keys.
-	template.KeyUsage = x509.KeyUsageDigitalSignature
-	certDER, err := x509.CreateCertificate(rand.Reader, template, template, key.PublicKey(), key)
-	if err != nil {
-		return tls.Certificate{}, fmt.Errorf("creating ML-DSA certificate: %w", err)
-	}
-	return tls.Certificate{Certificate: [][]byte{certDER}, PrivateKey: key}, nil
 }

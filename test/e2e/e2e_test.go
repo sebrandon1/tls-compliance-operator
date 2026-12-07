@@ -650,6 +650,66 @@ spec:
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})
 
+		It("should report a Partial PQ chain for an ECDSA leaf issued by an ML-DSA-87 CA", func() {
+			name := "test-partial-chain"
+			deployTestServerIn(testNS, name, 8443, map[string]string{
+				"TLS_MIN_VERSION": "1.3", "TLS_MAX_VERSION": "1.3",
+				"CERT_CHAIN": "mldsa87/ecdsa",
+			})
+			createTestServiceIn(testNS, name, 8443)
+			waitForPodRunningIn(testNS, name)
+			DeferCleanup(func() { deletePodAndService(testNS, name) })
+
+			Eventually(func(g Gomega) {
+				report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, name, 8443)
+				cert := report.Status.CertificateInfo
+				g.Expect(cert).NotTo(BeNil())
+				g.Expect(cert.PublicKeyAlgorithm).To(Equal("ECDSA"))
+				g.Expect(cert.ChainLength).To(Equal(2))
+				g.Expect(cert.ChainSignatureAlgorithms).To(Equal([]string{"ML-DSA-87", "ML-DSA-87"}))
+				g.Expect(cert.ChainPQC).To(Equal("Partial"))
+				// A classical leaf key keeps the endpoint below PQCFull.
+				g.Expect(report.Status.PQCReadiness).To(Equal(securityv1alpha1.PQCReadinessPQCReady))
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+		})
+
+		It("should grade RSA-3072 and ECDSA P-384 leaves as CNSA 2.0 Transitional", func() {
+			By("enabling --pqc-policy=cnsa2 on the operator")
+			addManagerArg("--pqc-policy=cnsa2")
+			DeferCleanup(func() { removeManagerArg("--pqc-policy=cnsa2") })
+
+			servers := map[string]string{
+				"test-cnsa2-rsa3072": "rsa-3072",
+				"test-cnsa2-p384":    "ecdsa-p384",
+			}
+			for name, keyType := range servers {
+				deployTestServerIn(testNS, name, 8443, map[string]string{
+					"TLS_MIN_VERSION": "1.3", "TLS_MAX_VERSION": "1.3",
+					"KEX_GROUPS":    "SecP384r1MLKEM1024,MLKEM1024",
+					"CERT_KEY_TYPE": keyType,
+				})
+				createTestServiceIn(testNS, name, 8443)
+			}
+			DeferCleanup(func() {
+				for name := range servers {
+					deletePodAndService(testNS, name)
+				}
+			})
+			for name := range servers {
+				waitForPodRunningIn(testNS, name)
+			}
+
+			for name, keyType := range servers {
+				Eventually(func(g Gomega) {
+					report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, name, 8443)
+					g.Expect(report.Status.PQCPolicy).NotTo(BeNil())
+					g.Expect(report.Status.PQCPolicy.Status).To(Equal("Transitional"),
+						"%s reasons: %v", keyType, report.Status.PQCPolicy.Reasons)
+					g.Expect(report.Status.PQCPolicy.Reasons).To(ContainElement(ContainSubstring("stopgap")))
+				}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+			}
+		})
+
 		It("should grade endpoints against CNSA 2.0 with --pqc-policy=cnsa2", func() {
 			By("enabling --pqc-policy=cnsa2 on the operator")
 			addManagerArg("--pqc-policy=cnsa2")
