@@ -201,6 +201,23 @@ spec:
                     description: ChainLength is the number of certificates in the
                       peer certificate chain
                     type: integer
+                  chainPQC:
+                    description: |-
+                      ChainPQC classifies the presented chain's use of post-quantum signatures:
+                      Full (leaf key and every signature are ML-DSA or SLH-DSA), Partial (some
+                      are), or None (classical only)
+                    enum:
+                    - Full
+                    - Partial
+                    - None
+                    type: string
+                  chainSignatureAlgorithms:
+                    description: |-
+                      ChainSignatureAlgorithms lists the signature algorithm of each presented
+                      certificate, leaf first (e.g. ML-DSA-65, SHA256-RSA)
+                    items:
+                      type: string
+                    type: array
                   daysUntilExpiry:
                     description: DaysUntilExpiry is the number of days until the certificate
                       expires
@@ -241,8 +258,9 @@ spec:
                     format: date-time
                     type: string
                   publicKeyAlgorithm:
-                    description: PublicKeyAlgorithm is the certificate's public key
-                      algorithm (e.g. RSA, ECDSA, Ed25519)
+                    description: |-
+                      PublicKeyAlgorithm is the certificate's public key algorithm (e.g. RSA,
+                      ECDSA, Ed25519, or a post-quantum parameter set such as ML-DSA-65)
                     type: string
                   publicKeyBits:
                     description: PublicKeyBits is the size of the public key in bits
@@ -252,8 +270,9 @@ spec:
                       lowercase hex
                     type: string
                   signatureAlgorithm:
-                    description: SignatureAlgorithm is the algorithm used to sign
-                      the certificate (e.g. SHA256-RSA, ECDSA-SHA256)
+                    description: |-
+                      SignatureAlgorithm is the algorithm used to sign the certificate (e.g.
+                      SHA256-RSA, ECDSA-SHA256, ML-DSA-87, SLH-DSA-SHA2-128s)
                     type: string
                   subject:
                     description: Subject is the certificate subject
@@ -714,8 +733,8 @@ spec:
                 x-kubernetes-list-type: atomic
               mlkemSupported:
                 description: |-
-                  MLKEMSupported indicates whether the endpoint accepted a hybrid ML-KEM
-                  key exchange when explicitly offered via active probing
+                  MLKEMSupported indicates whether the endpoint accepted an ML-KEM key
+                  exchange (hybrid or pure) when explicitly offered via active probing
                 type: boolean
               negotiatedCurves:
                 additionalProperties:
@@ -760,12 +779,56 @@ spec:
                   PolicyRuleIndex is the zero-based index of the policy rule that selected
                   PolicyProfile. Nil when no rule matched and the default profile applied.
                 type: integer
+              pqcKeyExchangeGroups:
+                description: |-
+                  PQCKeyExchangeGroups lists the post-quantum key exchange groups the
+                  endpoint accepted when each was offered on its own (X25519MLKEM768,
+                  SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024)
+                items:
+                  type: string
+                type: array
+              pqcPolicy:
+                description: |-
+                  PQCPolicy is the result of grading the endpoint against the post-quantum
+                  policy selected with --pqc-policy. Absent when no policy is configured.
+                properties:
+                  policy:
+                    description: Policy is the policy the endpoint was graded against
+                      (e.g. cnsa2)
+                    type: string
+                  reasons:
+                    description: Reasons lists each unmet requirement and the deadline
+                      it misses
+                    items:
+                      type: string
+                    type: array
+                  status:
+                    description: |-
+                      Status is Compliant, Transitional (PQ key exchange in place, classical
+                      certificate accepted as a stopgap), or NonCompliant
+                    enum:
+                    - Compliant
+                    - Transitional
+                    - NonCompliant
+                    type: string
+                required:
+                - policy
+                - status
+                type: object
+              pqcPreferred:
+                description: |-
+                  PQCPreferred indicates whether the endpoint negotiates a post-quantum
+                  group even when the client offers classical groups first. Nil when the
+                  endpoint has no PQ support or the probe was inconclusive.
+                type: boolean
               pqcReadiness:
                 description: |-
                   PQCReadiness classifies the endpoint's post-quantum cryptography readiness:
-                  PQCReady (TLS 1.3 + hybrid ML-KEM), TLS13Capable (TLS 1.3 without ML-KEM),
-                  LegacyTLS (TLS 1.2 or older only), or NoPQC (no TLS detected)
+                  PQCFull (ML-KEM key exchange + fully PQ certificate chain), PQCReady
+                  (TLS 1.3 + ML-KEM), TLS13Capable (TLS 1.3 without ML-KEM), LegacyTLS
+                  (TLS 1.2 or older only), or NoPQC (no TLS detected)
                 enum:
+                - PQCFull
                 - PQCReady
                 - TLS13Capable
                 - LegacyTLS
@@ -773,8 +836,8 @@ spec:
                 type: string
               quantumReady:
                 description: |-
-                  QuantumReady indicates whether any TLS connection negotiated a
-                  hybrid ML-KEM key exchange (e.g. X25519MLKEM768, SecP256r1MLKEM768)
+                  QuantumReady indicates whether the endpoint has a post-quantum key
+                  exchange (PQCReadiness is PQCReady or PQCFull)
                 type: boolean
               retryCount:
                 description: RetryCount is the current retry attempt number for transient
@@ -1529,7 +1592,7 @@ spec:
           value: "1"
         - name: GOMEMLIMIT
           value: 460MiB
-        image: quay.io/bapalm/tls-compliance-operator:v1.2.2
+        image: quay.io/bapalm/tls-compliance-operator:v1.2.3
         livenessProbe:
           httpGet:
             path: /healthz
