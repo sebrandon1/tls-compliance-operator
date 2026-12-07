@@ -175,6 +175,56 @@ func TestComputeSummary_LocalhostOnlyIsNotTLSCapable(t *testing.T) {
 	}
 }
 
+// A report whose latest check failed keeps stale probe fields from its last
+// successful scan; it must not inflate ratios over TLS-capable endpoints (#753).
+func TestComputeSummary_StaleFieldsOnFailedReportExcludedFromRatios(t *testing.T) {
+	reports := []securityv1alpha1.TLSComplianceReport{
+		{
+			Status: securityv1alpha1.TLSComplianceReportStatus{
+				ComplianceStatus: securityv1alpha1.ComplianceStatusCompliant,
+				ForwardSecrecy:   true,
+				MLKEMSupported:   true,
+				PQCReadiness:     securityv1alpha1.PQCReadinessPQCReady,
+			},
+		},
+		{
+			Status: securityv1alpha1.TLSComplianceReportStatus{
+				ComplianceStatus: securityv1alpha1.ComplianceStatusTimeout,
+				ForwardSecrecy:   true,
+				MLKEMSupported:   true,
+				PQCReadiness:     securityv1alpha1.PQCReadinessPQCFull,
+			},
+		},
+	}
+
+	s := ComputeSummary(reports, time.Now())
+
+	if s.TLSCapable != 1 {
+		t.Fatalf("TLSCapable = %d, want 1", s.TLSCapable)
+	}
+	if s.ForwardSecrecyCount != 1 || s.ForwardSecrecyPercent != 100 {
+		t.Errorf("ForwardSecrecy = %d (%.1f%%), want 1 (100%%)", s.ForwardSecrecyCount, s.ForwardSecrecyPercent)
+	}
+	if s.MLKEMProbeCount != 1 {
+		t.Errorf("MLKEMProbeCount = %d, want 1", s.MLKEMProbeCount)
+	}
+	if s.PQCReadyPercent != 100 {
+		t.Errorf("PQCReadyPercent = %.1f, want 100", s.PQCReadyPercent)
+	}
+	// The readiness breakdown still reports every endpoint's last known level.
+	if s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCFull] != 1 {
+		t.Errorf("ByPQCReadiness[PQCFull] = %d, want 1", s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCFull])
+	}
+
+	var buf bytes.Buffer
+	if err := WriteSummary(&buf, reports); err != nil {
+		t.Fatalf("WriteSummary: %v", err)
+	}
+	if !strings.Contains(buf.String(), "1/1 (100.0%)") {
+		t.Errorf("summary output missing forward secrecy 1/1 (100.0%%):\n%s", buf.String())
+	}
+}
+
 func TestComputeSummary_CertExpiry(t *testing.T) {
 	now := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
 
