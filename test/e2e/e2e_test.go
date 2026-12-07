@@ -85,12 +85,20 @@ func deployTestServerIn(ns, name string, port int, env map[string]string) {
 	kubectlApplyManifest(manifest, "test server pod "+name)
 }
 
-// createTestServiceIn renders and applies a Service for a TLS test server.
+// createTestServiceIn renders and applies a Service for a TLS test server
+// whose port is named "https", so it is discovered by port name.
 func createTestServiceIn(ns, name string, port int) {
+	createTestServiceNamedIn(ns, name, port, "https")
+}
+
+// createTestServiceNamedIn renders and applies a Service for a TLS test server
+// with the given port name. A name that does not look like TLS (for example
+// "submission") makes discovery depend on the port number alone.
+func createTestServiceNamedIn(ns, name string, port int, portName string) {
 	manifest := renderManifest("testserver-service.yaml", struct {
-		Name, Namespace string
-		Port            int
-	}{name, ns, port})
+		Name, Namespace, PortName string
+		Port                      int
+	}{name, ns, portName, port})
 	kubectlApplyManifest(manifest, "test server service "+name)
 }
 
@@ -711,6 +719,100 @@ spec:
 				g.Expect(report.Status.PQCKeyExchangeGroups).To(BeEmpty())
 				g.Expect(report.Status.PQCPreferred).To(BeNil())
 				expectCondition(report, "PQCCompliant", metav1.ConditionFalse, "TLS13Capable")
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+		})
+	})
+
+	// Regression coverage for bugs that unit tests and the specs above missed:
+	// #755 (STARTTLS ports not discovered by number), #757 (PQ groups not
+	// probed over STARTTLS) and #756 (PQC transition events dropped on
+	// rescans).
+	Context("STARTTLS Discovery and PQC Transitions", Label("pqc-regressions"), Ordered, func() {
+		const (
+			testNS    = "e2e-pqc-regressions"
+			rescanKey = "tls-compliance.telco.openshift.io/rescan"
+		)
+
+		BeforeAll(func() {
+			cmd := exec.Command("kubectl", "create", "ns", testNS)
+			_, _ = utils.Run(cmd)
+			cmd = exec.Command("kubectl", "label", "--overwrite", "ns", testNS,
+				"pod-security.kubernetes.io/enforce=privileged")
+			_, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		AfterAll(func() {
+			cmd := exec.Command("kubectl", "delete", "ns", testNS, "--ignore-not-found", "--timeout=60s")
+			_, _ = utils.Run(cmd)
+		})
+
+		It("should discover an SMTP STARTTLS port by number and probe its PQ groups", func() {
+			name := "test-starttls-submission"
+			deployTestServerIn(testNS, name, 587, map[string]string{
+				"TLS_MIN_VERSION": "1.2", "TLS_MAX_VERSION": "1.3",
+				"LISTEN_PORT": "587", "STARTTLS_PROTOCOL": "smtp",
+			})
+			// "submission" is not a TLS-looking port name, so only the
+			// built-in STARTTLS port set can make 587 discoverable (#755).
+			createTestServiceNamedIn(testNS, name, 587, "submission")
+			waitForPodRunningIn(testNS, name)
+			DeferCleanup(func() { deletePodAndService(testNS, name) })
+
+			Eventually(func(g Gomega) {
+				report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, name, 587)
+				g.Expect(report.Status.ComplianceStatus).To(Equal(securityv1alpha1.ComplianceStatusCompliant))
+				expectCondition(report, "TLSCompliant", metav1.ConditionTrue, "Compliant")
+				// PQ groups must be enumerated through the STARTTLS upgrade (#757).
+				g.Expect(report.Status.PQCKeyExchangeGroups).To(ContainElement("X25519MLKEM768"))
+				g.Expect(report.Status.PQCReadiness).To(Equal(securityv1alpha1.PQCReadinessPQCReady))
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+		})
+
+		It("should emit PQCNotReady when a rescan drops from PQCFull to PQCReady", func() {
+			name := "test-pqc-transition"
+			env := map[string]string{
+				"TLS_MIN_VERSION": "1.3", "TLS_MAX_VERSION": "1.3",
+				"CERT_KEY_TYPE": "mldsa87",
+			}
+			deployTestServerIn(testNS, name, 8443, env)
+			createTestServiceIn(testNS, name, 8443)
+			waitForPodRunningIn(testNS, name)
+			DeferCleanup(func() { deletePodAndService(testNS, name) })
+
+			By("waiting for the first scan to report PQCFull")
+			var reportName string
+			var firstCount int64
+			Eventually(func(g Gomega) {
+				report := waitForCheckedReport(g, securityv1alpha1.SourceKindService, testNS, name, 8443)
+				g.Expect(report.Status.PQCReadiness).To(Equal(securityv1alpha1.PQCReadinessPQCFull))
+				reportName = report.Name
+				firstCount = report.Status.CheckCount
+			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
+
+			By("replacing the ML-DSA certificate with an ECDSA one")
+			cmd := exec.Command("kubectl", "delete", "pod", name, "-n", testNS, "--wait=true")
+			_, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			env["CERT_KEY_TYPE"] = "ecdsa"
+			deployTestServerIn(testNS, name, 8443, env)
+			waitForPodRunningIn(testNS, name)
+
+			By("requesting a rescan")
+			cmd = exec.Command("kubectl", "annotate", "tlsreport", reportName, rescanKey+"=true", "--overwrite")
+			_, err = utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred())
+
+			By("expecting PQCReady on the report and a PQCNotReady transition event (#756)")
+			Eventually(func(g Gomega) {
+				report := getReport(g, reportName)
+				g.Expect(report.Status.CheckCount).To(BeNumerically(">", firstCount))
+				g.Expect(report.Status.PQCReadiness).To(Equal(securityv1alpha1.PQCReadinessPQCReady))
+				out, err := utils.Run(exec.Command("kubectl", "get", "events", "-A",
+					"--field-selector", "reason=PQCNotReady,involvedObject.name="+reportName,
+					"-o", "jsonpath={range .items[*]}{.type} {.message}{\"\\n\"}{end}"))
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(out).To(ContainSubstring("Warning PQC readiness changed from PQCFull to PQCReady"))
 			}).WithTimeout(5 * time.Minute).WithPolling(5 * time.Second).Should(Succeed())
 		})
 	})
