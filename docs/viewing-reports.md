@@ -19,7 +19,7 @@ ocp4-cis-rs-openshift-compliance-8443-aab74008                 ocp4-cis-rs.opens
 | **KEYSTR** | Certificate key strength: Strong, Acceptable (RSA 2048), Weak (< 2048-bit RSA, < 256-bit ECDSA, or MD5/SHA-1 signature), or Unknown. |
 | **FS** | Forward secrecy: true if all negotiated ciphers use ephemeral key exchange (ECDHE/DHE). |
 | **TLS1.3/1.2/1.0** | Whether each TLS version is supported. SSL3.0 appears in wide output (`kubectl get tlsreport -o wide`). |
-| **PQC** | Post-quantum cryptography readiness (hybrid ML-KEM). See [Post-Quantum / ML-KEM](pqc-mlkem.md) for details. |
+| **PQC** | Post-quantum readiness: `PQCFull` (ML-KEM key exchange and a post-quantum certificate chain), `PQCReady` (ML-KEM key exchange), `TLS13Capable`, `LegacyTLS` or `NoPQC`. See [Post-Quantum / ML-KEM](pqc-mlkem.md) for details. |
 | **CERTEXPIRY** | Days until certificate expiration. |
 | **LISTEN** | First recorded bind address of the listener (`status.listenAddresses`, wide output only). Populated for Pod sources when listening-port discovery is enabled. |
 | **SOURCE** | How the endpoint was discovered: Service, Ingress, Route, Pod, HTTPRoute, TLSRoute, GRPCRoute, Gateway, or Target. |
@@ -120,16 +120,36 @@ ALPN Protocols:
   TLS 1.3: h2
 ```
 
-**Post-Quantum Readiness** — key exchange curves and PQC classification
-(see [Post-Quantum / ML-KEM](pqc-mlkem.md) for full details):
+**Post-Quantum Readiness** — PQC classification, the post-quantum groups the
+endpoint accepts, and (with `--pqc-policy=cnsa2`) the CNSA 2.0 grade. See
+[Post-Quantum / ML-KEM](pqc-mlkem.md) and the
+[PQC Migration Guide](pqc-migration.md):
+
+```
+  PQC Readiness:   PQCReady
+  Quantum Ready:   true
+  ML-KEM Supported: true
+  PQ Groups:        X25519MLKEM768
+  PQ Preferred:     true
+  PQC Policy:       cnsa2 NonCompliant
+    - TLS 1.2 or older is also offered; CNSA 2.0 requires TLS 1.3 only
+    - no ML-KEM-1024 key exchange (accepted: X25519MLKEM768); CNSA 2.0 requires SecP384r1MLKEM1024 or MLKEM1024, PQ key establishment due by 2030
+    - leaf key is RSA-2048; CNSA 2.0 requires ML-DSA-87 (RSA-3072+ or ECDSA P-384 only as a stopgap), PQ signatures due by 2031
+```
+
+The certificate block adds a `PQ Chain` line that classifies the presented
+chain (`Full`, `Partial` or `None`) and lists each signature, leaf first:
+
+```
+  PQ Chain:         None (signatures, leaf first: SHA256-RSA)
+```
+
+The negotiated group per TLS version is listed under `Negotiated Curves:`:
 
 ```
 Negotiated Curves:
   TLS 1.2:  X25519
   TLS 1.3:  X25519MLKEM768
-Quantum Ready:      true
-ML-KEM Supported:   true
-PQC Readiness:      PQCReady
 ```
 
 **Scan Info** — timing and retry state:
@@ -166,7 +186,7 @@ API Server Profile Compliance:
 Conditions:
   Type: TLSCompliant      Status: True   Message: Endpoint supports modern TLS (1.2 or 1.3)
   Type: CertificateValid  Status: True   Message: TLS certificate is valid for 53 more days
-  Type: PQCCompliant      Status: True   Message: Endpoint supports TLS 1.3 with hybrid ML-KEM key exchange (verified by active probe)
+  Type: PQCCompliant      Status: True   Message: Endpoint supports TLS 1.3 with ML-KEM key exchange (X25519MLKEM768); certificate chain is not fully post-quantum
 ```
 
 ## Filtering Reports

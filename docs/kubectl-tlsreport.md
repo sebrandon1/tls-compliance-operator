@@ -60,6 +60,7 @@ These flags are available on all subcommands:
 | `--sort-by` | | Sort results (host, port, compliance, expiry, grade, pqc) |
 | `--selector` | `-l` | Label selector to filter reports |
 | `--fail-on-non-compliant` | | Exit with code 1 if any non-compliant endpoints are found |
+| `--require-pqc` | | Exit with code 1 unless every scannable endpoint is `PQCReady` or `PQCFull` (TLS 1.3 with ML-KEM); unscannable endpoints are skipped. See [PQC-Only Gate](pqc-mlkem.md#pqc-only-gate) |
 | `--expected-groups` | | Comma-separated TLS groups every scannable endpoint must advertise (e.g. `X25519MLKEM768,X25519`) |
 | `--expected-groups-mode` | | How `--expected-groups` is compared: `contains` (default, subset) or `exact` (set equality) |
 | `--fail-on-group-mismatch` | | Exit with code 1 when the advertised groups do not satisfy `--expected-groups`; requires `--expected-groups` |
@@ -192,9 +193,12 @@ When history is present, the output includes a `Compliance History:` section
 ### summary
 
 Show an at-a-glance compliance summary with counts by status, source kind, PQC
-readiness, cipher grade, TLS version support, namespace, hostname match, top
-offenders (worst grades and soonest cert expiry), and certificate expiry
-buckets.
+readiness (including post-quantum certificate chain counts), cipher grade, TLS
+version support, namespace, hostname match, top offenders (worst grades and
+soonest cert expiry), and certificate expiry buckets. When the operator runs
+with `--pqc-policy`, a `PQC Policy (<name>)` block counts Compliant,
+Transitional and NonCompliant endpoints (see the
+[PQC Migration Guide](pqc-migration.md)).
 
 ```bash
 kubectl tlsreport summary

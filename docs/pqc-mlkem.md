@@ -135,7 +135,7 @@ The `PQCCompliant` condition provides programmatic access:
 ```
 Conditions:
   Type: PQCCompliant  Status: True   Reason: PQCReady
-    Message: Endpoint supports TLS 1.3 with hybrid ML-KEM key exchange (verified by active probe)
+    Message: Endpoint supports TLS 1.3 with ML-KEM key exchange (X25519MLKEM768); certificate chain is not fully post-quantum
 ```
 
 Possible condition states:
@@ -144,14 +144,13 @@ Possible condition states:
 |--------|--------|---------|
 | True | PQCFull | Endpoint uses post-quantum key exchange (`<groups>`) and a fully post-quantum certificate chain |
 | True | PQCReady | Endpoint supports TLS 1.3 with ML-KEM key exchange (`<groups>`); certificate chain is not fully post-quantum |
-
-When only pure ML-KEM is offered, the `PQCFull` and `PQCReady` messages end
-with `; only pure ML-KEM is offered, a hybrid group is recommended`.
-
 | False | TLS13Capable | Endpoint supports TLS 1.3 but has not negotiated a post-quantum key exchange |
 | False | TLS13Capable | Endpoint supports TLS 1.3 but has not negotiated a post-quantum key exchange (FIPS mode active, ML-KEM unavailable) |
 | False | LegacyTLS | Endpoint only supports TLS 1.2 or older, no path to post-quantum cryptography |
 | Unknown | NoPQC | No TLS detected on endpoint |
+
+When only pure ML-KEM is offered, the `PQCFull` and `PQCReady` messages end
+with `; only pure ML-KEM is offered, a hybrid group is recommended`.
 
 ## Filtering and Sorting
 

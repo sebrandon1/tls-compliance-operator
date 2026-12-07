@@ -112,13 +112,13 @@ spec:
             runbook_url: "https://github.com/sebrandon1/tls-compliance-operator/blob/main/docs/troubleshooting.md#viewing-operator-configuration"
 
         - alert: TLSEndpointPQCReadinessRegression
-          expr: delta(sum(tls_compliance_pqc_readiness{readiness="PQCReady"})[1h:5m]) < -1
+          expr: delta(sum(tls_compliance_pqc_readiness{readiness=~"PQCReady|PQCFull"})[1h:5m]) < -1
           for: 30m
           labels:
             severity: warning
           annotations:
             summary: "PQC-ready endpoint count is declining"
-            description: "The number of PQC-ready endpoints has dropped by more than 1 over the last hour. Post-quantum readiness may be regressing."
+            description: "The number of endpoints with a post-quantum key exchange (PQCReady or PQCFull) has dropped by more than 1 over the last hour. Post-quantum readiness may be regressing."
             runbook_url: "https://github.com/sebrandon1/tls-compliance-operator/blob/main/docs/troubleshooting.md#common-compliance-statuses"
 
         - alert: TLSEndpointForwardSecrecyLost
