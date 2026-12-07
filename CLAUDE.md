@@ -78,7 +78,7 @@ Requires **Go 1.27.4+**.
 | `pkg/policy/` | Maps discovered endpoints to their component TLS profile (`--policy-configmap`) |
 | `internal/metrics/` | Prometheus metrics |
 | `internal/notify/` | Webhook notifications for compliance status changes |
-| `test/e2e/`, `test/parity/`, `test/testserver/` | Integration and fixture tests |
+| `test/e2e/`, `test/parity/`, `test/testserver/`, `test/utils/` | Integration and fixture tests |
 
 One `EndpointReconciler`, registered as a controller per kind
 (`endpoint-service`, `endpoint-ingress`, `endpoint-route`, `endpoint-<gateway

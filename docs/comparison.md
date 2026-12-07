@@ -18,8 +18,8 @@ parity gaps.
 |---|---|
 | Upstream repo | [`openshift/tls-scanner`](https://github.com/openshift/tls-scanner) |
 | Upstream revision | `main` @ [`df6f8d46`](https://github.com/openshift/tls-scanner/tree/df6f8d46) ("Merge pull request #64 … junit-metadata", 2026-10-20) |
-| Checked | 2026-11-24 |
-| This repo | `tls-compliance-operator` @ [`v1.2.2`](https://github.com/sebrandon1/tls-compliance-operator/tree/v1.2.2) |
+| Checked | 2026-12-07 (upstream unchanged since `df6f8d46`) |
+| This repo | `tls-compliance-operator` @ [`v1.2.3`](https://github.com/sebrandon1/tls-compliance-operator/tree/v1.2.3) |
 
 Upstream has **no git tags and no GitHub releases** — it versions by long-lived
 `release-*` branches — so the comparison is pinned to a commit. Upstream's own
@@ -87,8 +87,8 @@ To refresh this comparison, re-read upstream's
 | Forward secrecy / key exchange | Yes | Yes (`FS_ECDHE_curves`, KEM groups) | Shared |
 | Named groups / curves | Reported per endpoint; `--expected-groups` with `contains`/`exact` and `--fail-on-group-mismatch` | Reported; `--expected-groups` with `contains`/`exact` | Shared |
 | ALPN (h2, http/1.1) | Yes | Not exposed | Operator-only |
-| PQC / ML-KEM readiness | Passive detection + active ML-KEM handshake; 4-level readiness | testssl KEM findings; 4-level readiness; `--pqc-check` gate | Shared (different means) |
-| STARTTLS | 12 protocols: SMTP, IMAP, LDAP, PostgreSQL, MySQL, POP3, LMTP, XMPP, XMPP-server, NNTP, Sieve, FTP | 13 protocol names accepted by testssl, with process-based auto-detection | Shared (upstream also does telnet) |
+| PQC / ML-KEM readiness | Passive detection + active probe of each PQ group (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024), also over STARTTLS; 5-level readiness (adds `PQCFull` for a PQ key exchange plus a PQ certificate chain) | testssl KEM findings; 4-level readiness; `--pqc-check` gate | Shared (different means) |
+| STARTTLS | 12 protocols: SMTP, IMAP, LDAP, PostgreSQL, MySQL, POP3, LMTP, XMPP, XMPP-server, NNTP, Sieve, FTP; their ports are discovered by default (`--discover-starttls-ports`) | 13 protocol names accepted by testssl, with process-based auto-detection | Shared (upstream also does telnet) |
 | SNI / hostname-aware probing | `ServerName` set from the endpoint host | Targets are IP:port; hostname virtual-host targeting was not adopted (PR #88 closed) | Operator-only |
 | mTLS-required detection | Yes, via TLS alerts | No distinct status | Operator-only |
 | Client certificates (probing mTLS) | Yes (`--client-cert` / `--client-key`) | No | Operator-only |
@@ -104,6 +104,8 @@ To refresh this comparison, re-read upstream's
 | Validity window and expiry tracking | Yes, with configurable warning threshold | No | Operator-only |
 | Chain length and hostname match | Yes | No | Operator-only |
 | Public key algorithm/bits, signature algorithm | Yes | Certificate signature algorithms only | Shared (operator broader) |
+| Key-strength grading | Strong/Acceptable/Weak per certificate, with reasons | Reports key size only | Operator-only |
+| Post-quantum certificate chains | ML-DSA and SLH-DSA detection per chain (`Full`/`Partial`/`None`) | No | Operator-only |
 | Image certificate enrichment | Yes, via imagecertinfo-operator | No | Operator-only |
 | Trust-chain validation | Yes — `verifyPeerChain` for direct TLS and STARTTLS | No | Operator-only |
 | Revocation (OCSP/CRL) | No | No | Neither |
@@ -117,6 +119,7 @@ To refresh this comparison, re-read upstream's
 | Per-component profile mapping | Regex policy per namespace/process/port/component with `exempt`, hot-reloaded from a ConfigMap, plus exemption reasons and expiry dates | Embedded `policy.yaml` (namespace/process/port/component regex, first match wins, `exempt` profile) | Shared (operator adds hot reload and expiry) |
 | Expected-groups assertion | `--expected-groups` + `--expected-groups-mode` + `--fail-on-group-mismatch` | `--expected-groups` + `--expected-groups-mode` | Shared |
 | PQC-only quick gate | `--require-pqc` (TLS 1.3 + ML-KEM, non-zero exit) | `--pqc-check` (TLS 1.3 + ML-KEM, non-zero exit) | Shared |
+| CNSA 2.0 policy grading | `--pqc-policy=cnsa2` grades each endpoint Compliant/Transitional/NonCompliant, with reasons, metrics, and SARIF results | No | Operator-only |
 | Pass/fail exit gating | `--run-once` exit codes; `--fail-on-non-compliant` in the plugin | Policy and `--pqc-check` exit codes | Equivalent |
 | Endpoint status classification | 13 statuses + 5 conditions | 5 statuses (`OK`, `NO_TLS`, `LOCALHOST_ONLY`, `NO_PORTS`, `PROBE_PORT`) | Operator-only |
 | Localhost-only listener detection | Yes (`LocalhostOnly`, with all observed bind addresses recorded) | Yes (`LOCALHOST_ONLY`, with listen-address precedence) | Shared |
@@ -126,7 +129,7 @@ To refresh this comparison, re-read upstream's
 | Capability | tls-compliance-operator | openshift/tls-scanner | Status |
 |---|---|---|---|
 | Persistent results | `TLSComplianceReport` CRDs | Files in `emptyDir`, copied out | Operator-only |
-| Prometheus metrics | `tls_compliance_*` (30+ metrics) | No | Operator-only |
+| Prometheus metrics | `tls_compliance_*` (35 metrics) | No | Operator-only |
 | Kubernetes events | Yes (compliance, cert, PQC, discovery) | No | Operator-only |
 | JSON | Yes | Yes | Shared |
 | CSV | Yes | Yes (39 columns + a separate errors CSV) | Shared |
