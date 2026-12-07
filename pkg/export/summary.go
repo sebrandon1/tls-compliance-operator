@@ -148,22 +148,30 @@ func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Tim
 
 	var worst []SummaryOffender
 	var soonest []SummaryOffender
+	// pqcReady counts TLS-capable PQCReady/PQCFull endpoints for the percentage.
+	pqcReady := 0
 
 	for i := range reports {
 		r := &reports[i]
 		s.ByStatus[r.Status.ComplianceStatus]++
+		// Reports whose latest check failed keep stale probe fields, so ratios
+		// over TLSCapable must only count TLS-capable reports in the numerator.
 		if tlsCapableStatuses[r.Status.ComplianceStatus] {
 			s.TLSCapable++
+			if r.Status.ForwardSecrecy {
+				s.ForwardSecrecyCount++
+			}
+			if r.Status.MLKEMSupported {
+				s.MLKEMProbeCount++
+			}
+			if r.Status.PQCReadiness == securityv1alpha1.PQCReadinessPQCReady ||
+				r.Status.PQCReadiness == securityv1alpha1.PQCReadinessPQCFull {
+				pqcReady++
+			}
 		}
 		s.BySourceKind[r.Spec.SourceKind]++
 		s.ByNamespace[r.Spec.SourceNamespace]++
 		countTLSVersions(s.ByTLSVersion, r.Status.TLSVersions)
-		if r.Status.ForwardSecrecy {
-			s.ForwardSecrecyCount++
-		}
-		if r.Status.MLKEMSupported {
-			s.MLKEMProbeCount++
-		}
 		if r.Status.FIPSDetected {
 			s.FIPSDetected = true
 		}
@@ -226,8 +234,6 @@ func ComputeSummary(reports []securityv1alpha1.TLSComplianceReport, now time.Tim
 		s.CompliancePercent = float64(compliant) / float64(s.TLSCapable) * 100
 		s.ForwardSecrecyPercent = float64(s.ForwardSecrecyCount) / float64(s.TLSCapable) * 100
 		// PQCFull endpoints also have a PQ key exchange, so they count as ready.
-		pqcReady := s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCReady] +
-			s.ByPQCReadiness[securityv1alpha1.PQCReadinessPQCFull]
 		s.PQCReadyPercent = float64(pqcReady) / float64(s.TLSCapable) * 100
 	}
 
