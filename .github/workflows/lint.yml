@@ -53,6 +53,9 @@ jobs:
           make manifests generate
           git diff --exit-code -- api config
 
+      - name: Check committed manager image
+        run: make check-manager-image
+
       - name: Check OLM bundle is up to date
         run: |
           make bundle

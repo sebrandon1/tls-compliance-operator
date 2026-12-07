@@ -127,6 +127,10 @@ docker-build-testserver: ## Build the TLS test server image.
 docker-push-testserver: ## Push the TLS test server image.
 	$(CONTAINER_TOOL) push $(TEST_SERVER_IMG)
 
+.PHONY: check-manager-image
+check-manager-image: ## Verify config/manager uses a released quay.io image tag
+	./hack/check-manager-image.sh
+
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter
 	"$(GOLANGCI_LINT)" run

@@ -39,7 +39,30 @@ func projectRoot() string {
 
 var managerImage = os.Getenv("IMG")
 
+// managerKustomization is rewritten in place by `make deploy IMG=...`
+// (kustomize edit set image). The suite snapshots it and restores the
+// original bytes so a local run never leaves a dev image ref behind (#763).
+const managerKustomization = "config/manager/kustomization.yaml"
+
+// preserveFile restores path (relative to the project root) to its current
+// contents when the test finishes, including after t.Fatalf.
+func preserveFile(t *testing.T, path string) {
+	t.Helper()
+	full := filepath.Join(projectRoot(), path)
+	original, err := os.ReadFile(full)
+	if err != nil {
+		t.Fatalf("Failed to snapshot %s: %v", path, err)
+	}
+	t.Cleanup(func() {
+		if err := os.WriteFile(full, original, 0o644); err != nil {
+			t.Errorf("Failed to restore %s: %v", path, err)
+		}
+	})
+}
+
 func TestE2E(t *testing.T) {
+	preserveFile(t, managerKustomization)
+
 	if managerImage == "" {
 		// Build the manager image if not specified
 		managerImage = "tls-compliance-operator:test-e2e"
