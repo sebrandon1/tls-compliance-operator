@@ -9,4 +9,4 @@ spec:
   ports:
   - port: {{.Port}}
     targetPort: {{.Port}}
-    name: https
+    name: {{.PortName}}
