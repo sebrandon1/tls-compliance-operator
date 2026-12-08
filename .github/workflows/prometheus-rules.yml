@@ -1,0 +1,44 @@
+name: Prometheus Rules
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'config/prometheus/**'
+      - 'hack/rule-tests/**'
+      - 'hack/test-rules.sh'
+      - 'Makefile'
+      - '.github/workflows/prometheus-rules.yml'
+  pull_request:
+    paths:
+      - 'config/prometheus/**'
+      - 'hack/rule-tests/**'
+      - 'hack/test-rules.sh'
+      - 'Makefile'
+      - '.github/workflows/prometheus-rules.yml'
+
+permissions: read-all
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rules:
+    name: Run on Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@v7
+
+      - name: Cache promtool and yq
+        uses: actions/cache@v6
+        with:
+          path: |
+            bin/promtool*
+            bin/yq*
+          key: prometheus-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
+
+      - name: Check rules and run rule unit tests
+        run: make test-rules
