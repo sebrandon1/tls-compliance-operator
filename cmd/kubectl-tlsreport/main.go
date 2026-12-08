@@ -39,6 +39,7 @@ import (
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
 	"github.com/sebrandon1/tls-compliance-operator/pkg/export"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 )
 
 var scheme = runtime.NewScheme()
@@ -185,6 +186,7 @@ Use --kubeconfig and --context to target a specific cluster.`,
 	rootCmd.PersistentFlags().StringVarP(&filterOpts.Namespace, "namespace", "n", "", "Filter by source namespace")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.Status, "status", "", "Filter by compliance status (e.g. Compliant, NonCompliant)")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.Source, "source", "", "Filter by source kind (e.g. Service, Ingress, Route, Pod)")
+	rootCmd.PersistentFlags().StringVar(&filterOpts.PQCPolicyStatus, "pqc-policy-status", "", "Filter by PQC policy status (Compliant, Transitional, NonCompliant)")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.PQCStatus, "pqc-status", "", "Filter by PQC readiness (PQCFull, PQCReady, TLS13Capable, LegacyTLS, NoPQC)")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.ExpiresWithin, "expires-within", "", "Show certs expiring within duration (e.g. 30d, 7d, 90d)")
 	rootCmd.PersistentFlags().BoolVar(&filterOpts.Expired, "expired", false, "Show only expired certificates")
@@ -194,7 +196,7 @@ Use --kubeconfig and --context to target a specific cluster.`,
 	rootCmd.PersistentFlags().StringVar(&filterOpts.Grade, "grade", "", "Filter by exact cipher grade (A, B, C, D, F)")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.MinGrade, "min-grade", "", "Filter by minimum cipher grade (e.g. B shows A and B)")
 	rootCmd.PersistentFlags().StringVar(&filterOpts.Trust, "trust", "", "Filter by certificate chain trust (trusted, untrusted, unknown)")
-	rootCmd.PersistentFlags().StringVar(&sortBy, "sort-by", "", "Sort results by field (host, port, compliance, expiry, grade, pqc)")
+	rootCmd.PersistentFlags().StringVar(&sortBy, "sort-by", "", "Sort results by field (host, port, compliance, expiry, grade, pqc, pqc-policy)")
 	rootCmd.PersistentFlags().StringVar(&kubeconfig, "kubeconfig", "", "Path to the kubeconfig file to use")
 	rootCmd.PersistentFlags().StringVar(&kubecontext, "context", "", "The kubeconfig context to use")
 	rootCmd.PersistentFlags().StringVarP(&labelSelector, "selector", "l", "", "Label selector to filter reports (e.g. host-network=true)")
@@ -250,6 +252,19 @@ func printNoMatchingTargets(writers ...io.Writer) error {
 	return err
 }
 
+// sortByValues lists the accepted --sort-by keys, for shell completion.
+var sortByValues = []string{"host", "port", "compliance", "expiry", "grade", "pqc", "pqc-policy"}
+
+// pqcPolicyStatusValues lists the accepted --pqc-policy-status values, for
+// shell completion.
+var pqcPolicyStatusValues = func() []string {
+	statuses := make([]string, 0, len(pqcpolicy.Statuses))
+	for _, status := range pqcpolicy.Statuses {
+		statuses = append(statuses, string(status))
+	}
+	return statuses
+}()
+
 func registerFlagCompletions(rootCmd *cobra.Command) {
 	_ = rootCmd.RegisterFlagCompletionFunc("status", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{
@@ -288,8 +303,11 @@ func registerFlagCompletions(rootCmd *cobra.Command) {
 		}
 		return levels, cobra.ShellCompDirectiveNoFileComp
 	})
+	_ = rootCmd.RegisterFlagCompletionFunc("pqc-policy-status", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
+		return pqcPolicyStatusValues, cobra.ShellCompDirectiveNoFileComp
+	})
 	_ = rootCmd.RegisterFlagCompletionFunc("sort-by", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
-		return []string{"host", "port", "compliance", "expiry", "grade", "pqc"}, cobra.ShellCompDirectiveNoFileComp
+		return sortByValues, cobra.ShellCompDirectiveNoFileComp
 	})
 	_ = rootCmd.RegisterFlagCompletionFunc("tls-version", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"1.0", "1.1", "1.2", "1.3", "ssl3.0"}, cobra.ShellCompDirectiveNoFileComp

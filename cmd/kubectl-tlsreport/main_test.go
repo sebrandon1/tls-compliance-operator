@@ -225,11 +225,22 @@ func captureStdout(t *testing.T, fn func()) string {
 	os.Stdout = w
 	defer func() { os.Stdout = origStdout }()
 
+	// Drain the pipe while fn writes. Reading only after fn returns deadlocks
+	// once the output exceeds the pipe buffer, which the generated completion
+	// scripts do (see TestCompletionCmd_ValidShells).
+	var buf bytes.Buffer
+	drained := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(&buf, r)
+		close(drained)
+	}()
+
 	fn()
 	_ = w.Close()
+	<-drained
+	_ = r.Close()
 
-	data, _ := io.ReadAll(r)
-	return string(data)
+	return buf.String()
 }
 
 type failingWriter struct {

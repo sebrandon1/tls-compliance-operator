@@ -237,3 +237,58 @@ func TestSortReports_CompliancePriority(t *testing.T) {
 		}
 	}
 }
+
+func TestSortReports_ByPQCPolicy(t *testing.T) {
+	mk := func(host, status string) securityv1alpha1.TLSComplianceReport {
+		r := securityv1alpha1.TLSComplianceReport{
+			Spec: securityv1alpha1.TLSComplianceReportSpec{Host: host, Port: 443},
+		}
+		if status != "" {
+			r.Status.PQCPolicy = &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: status}
+		}
+		return r
+	}
+
+	// Worst grade first, then unset and unknown last.
+	reports := []securityv1alpha1.TLSComplianceReport{
+		mk("graded-compliant.test", "Compliant"),
+		mk("ungraded.test", ""),
+		mk("graded-noncompliant.test", "NonCompliant"),
+		mk("graded-unknown.test", "Whatever"),
+		mk("graded-transitional.test", "Transitional"),
+	}
+
+	SortReports(reports, "pqc-policy")
+
+	want := []string{
+		"graded-noncompliant.test",
+		"graded-transitional.test",
+		"graded-compliant.test",
+		"ungraded.test",
+		"graded-unknown.test",
+	}
+	for i, host := range want {
+		if reports[i].Spec.Host != host {
+			t.Fatalf("position %d = %q, want %q (order: %v)", i, reports[i].Spec.Host, host, hosts(reports))
+		}
+	}
+}
+
+func TestSortReports_ByPQCPolicy_CaseInsensitiveKey(t *testing.T) {
+	reports := []securityv1alpha1.TLSComplianceReport{
+		{Spec: securityv1alpha1.TLSComplianceReportSpec{Host: "b.test", Port: 443},
+			Status: securityv1alpha1.TLSComplianceReportStatus{
+				PQCPolicy: &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "Compliant"},
+			}},
+		{Spec: securityv1alpha1.TLSComplianceReportSpec{Host: "a.test", Port: 443},
+			Status: securityv1alpha1.TLSComplianceReportStatus{
+				PQCPolicy: &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: "NonCompliant"},
+			}},
+	}
+
+	SortReports(reports, "PQC-Policy")
+
+	if reports[0].Spec.Host != "a.test" {
+		t.Errorf("first report = %q, want a.test", reports[0].Spec.Host)
+	}
+}

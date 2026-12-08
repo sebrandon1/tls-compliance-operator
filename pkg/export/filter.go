@@ -23,6 +23,7 @@ import (
 	"time"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 )
 
 // FilterOptions specifies criteria for filtering TLSComplianceReports.
@@ -35,6 +36,9 @@ type FilterOptions struct {
 	Source string
 	// PQCStatus filters by PQC readiness level (case-insensitive).
 	PQCStatus string
+	// PQCPolicyStatus filters by PQC policy grade (case-insensitive:
+	// Compliant, Transitional, NonCompliant).
+	PQCPolicyStatus string
 	// ExpiresWithin filters to certificates expiring within a duration (e.g. "30d", "7d").
 	ExpiresWithin string
 	// Expired filters to only expired certificates.
@@ -67,7 +71,7 @@ var gradeRank = func() map[string]int {
 // IsEmpty returns true if no filters are set.
 func (o *FilterOptions) IsEmpty() bool {
 	return o.Namespace == "" && o.Status == "" && o.Source == "" &&
-		o.PQCStatus == "" && o.ExpiresWithin == "" && !o.Expired &&
+		o.PQCStatus == "" && o.PQCPolicyStatus == "" && o.ExpiresWithin == "" && !o.Expired &&
 		o.Issuer == "" && o.Subject == "" && o.TLSVersion == "" &&
 		o.Grade == "" && o.MinGrade == "" && o.Trust == ""
 }
@@ -121,6 +125,9 @@ func FilterReports(reports []securityv1alpha1.TLSComplianceReport, opts *FilterO
 	if _, err := normalizeTrustFilter(opts.Trust); err != nil {
 		return nil, err
 	}
+	if opts.PQCPolicyStatus != "" && !isKnownPQCPolicyStatus(opts.PQCPolicyStatus) {
+		return nil, fmt.Errorf("invalid pqc-policy-status %q: must be one of %s", opts.PQCPolicyStatus, pqcPolicyStatusValues)
+	}
 
 	var expiresWithin time.Duration
 	if opts.ExpiresWithin != "" {
@@ -173,6 +180,11 @@ func matchesFilter(r *securityv1alpha1.TLSComplianceReport, opts *FilterOptions,
 	if opts.PQCStatus != "" && !strings.EqualFold(string(r.Status.PQCReadiness), opts.PQCStatus) {
 		return false
 	}
+	if opts.PQCPolicyStatus != "" {
+		if r.Status.PQCPolicy == nil || !strings.EqualFold(r.Status.PQCPolicy.Status, opts.PQCPolicyStatus) {
+			return false
+		}
+	}
 	if opts.Expired {
 		if r.Status.CertificateInfo == nil || !r.Status.CertificateInfo.IsExpired {
 			return false
@@ -211,6 +223,25 @@ func matchesFilter(r *securityv1alpha1.TLSComplianceReport, opts *FilterOptions,
 	}
 
 	return true
+}
+
+// pqcPolicyStatusValues lists the accepted --pqc-policy-status values.
+var pqcPolicyStatusValues = func() string {
+	values := make([]string, 0, len(pqcpolicy.Statuses))
+	for _, status := range pqcpolicy.Statuses {
+		values = append(values, string(status))
+	}
+	return strings.Join(values, ", ")
+}()
+
+// isKnownPQCPolicyStatus reports whether value names a policy grade.
+func isKnownPQCPolicyStatus(value string) bool {
+	for _, status := range pqcpolicy.Statuses {
+		if strings.EqualFold(string(status), value) {
+			return true
+		}
+	}
+	return false
 }
 
 // matchesTrust compares the certificate chain verdict. A report without a
