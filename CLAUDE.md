@@ -53,7 +53,8 @@ make docker-push IMG=quay.io/bapalm/tls-compliance-operator:latest
 make docker-buildx IMG=quay.io/bapalm/tls-compliance-operator:latest
 make install                  # CRDs only
 make deploy IMG=<img>
-make build-installer IMG=<img>  # dist/install.yaml
+make build-installer IMG=<img>  # dist/install.yaml (gitignored; git add -f)
+make check-install-manifest    # fail if dist/install.yaml is stale
 ```
 
 Requires **Go 1.27.4+**.

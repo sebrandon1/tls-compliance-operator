@@ -131,6 +131,20 @@ docker-push-testserver: ## Push the TLS test server image.
 check-manager-image: ## Verify config/manager uses a released quay.io image tag
 	./hack/check-manager-image.sh
 
+.PHONY: check-install-manifest
+check-install-manifest: manifests generate kustomize ## Fail if the committed dist/install.yaml is stale
+	@rendered=$$(mktemp); trap 'rm -f "$$rendered"' EXIT; \
+	img=$$(awk '/^[[:space:]]*newName:/{n=$$2} /^[[:space:]]*newTag:/{t=$$2} END{print n":"t}' config/manager/kustomization.yaml); \
+	"$(KUSTOMIZE)" build config/default > "$$rendered"; \
+	if ! diff -u dist/install.yaml "$$rendered"; then \
+		echo ""; \
+		echo "dist/install.yaml is out of date with config/crd/bases and config/default."; \
+		echo "Regenerate and commit it (dist/ is gitignored, so force-add):"; \
+		echo "    make build-installer IMG=$$img"; \
+		echo "    git add -f dist/install.yaml"; \
+		exit 1; \
+	fi
+
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter
 	"$(GOLANGCI_LINT)" run
