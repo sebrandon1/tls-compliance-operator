@@ -20,6 +20,21 @@ Both modes use the same exit code semantics:
 Infrastructure statuses like Timeout and Unreachable do not trigger exit code 1.
 This prevents transient network issues from failing your CI pipeline.
 
+A report that is still `Pending` when the scan finishes is also exit code 2, and
+it wins over a 1 from the checks below. Run-once drains in-flight checks before
+reading reports, so `Pending` at that point means the endpoint could not be
+checked at all — and every gate treats `Pending` as unscannable, so passing
+would report success for an endpoint that was never scanned. The log lists the
+endpoints and the `--shutdown-drain-timeout` in effect:
+
+```
+ERROR setup the scan could not check every in-scope endpoint; reports left Pending
+  {"pending": 1, "endpoints": ["legacy.example.com:8443"], "drainTimeout": "30s"}
+```
+
+Raise `--shutdown-drain-timeout` if the checks are legitimately slow, or narrow
+`--include-namespaces`, rather than ignoring the failure.
+
 ### PQC-only gate
 
 `--require-pqc` changes what exit code 1 means: instead of general compliance,

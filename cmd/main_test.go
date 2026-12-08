@@ -1480,42 +1480,58 @@ func TestPQCPolicyEnvVar(t *testing.T) {
 	}
 }
 
-func TestCountPendingReports(t *testing.T) {
-	mk := func(status securityv1alpha1.ComplianceStatus) securityv1alpha1.TLSComplianceReport {
+func TestPendingReports(t *testing.T) {
+	mk := func(host string, port int32, status securityv1alpha1.ComplianceStatus) securityv1alpha1.TLSComplianceReport {
 		return securityv1alpha1.TLSComplianceReport{
-			Status: securityv1alpha1.TLSComplianceReportStatus{ComplianceStatus: status},
+			Spec: securityv1alpha1.TLSComplianceReportSpec{Host: host, Port: port},
+			Status: securityv1alpha1.TLSComplianceReportStatus{
+				ComplianceStatus: status,
+			},
 		}
 	}
 
 	tests := []struct {
 		name    string
 		reports []securityv1alpha1.TLSComplianceReport
-		want    int
+		want    []string
 	}{
-		{name: "empty", reports: nil, want: 0},
+		{name: "empty", reports: nil, want: nil},
 		{
 			name: "none pending",
 			reports: []securityv1alpha1.TLSComplianceReport{
-				mk(securityv1alpha1.ComplianceStatusCompliant),
-				mk(securityv1alpha1.ComplianceStatusNonCompliant),
+				mk("a.example.com", 443, securityv1alpha1.ComplianceStatusCompliant),
+				mk("b.example.com", 443, securityv1alpha1.ComplianceStatusNonCompliant),
 			},
-			want: 0,
+			want: nil,
 		},
 		{
-			name: "mixed",
+			name: "pending endpoints are named and sorted",
 			reports: []securityv1alpha1.TLSComplianceReport{
-				mk(securityv1alpha1.ComplianceStatusPending),
-				mk(securityv1alpha1.ComplianceStatusCompliant),
-				mk(securityv1alpha1.ComplianceStatusPending),
+				mk("z.example.com", 8443, securityv1alpha1.ComplianceStatusPending),
+				mk("a.example.com", 443, securityv1alpha1.ComplianceStatusCompliant),
+				mk("m.example.com", 25, securityv1alpha1.ComplianceStatusPending),
 			},
-			want: 2,
+			want: []string{"m.example.com:25", "z.example.com:8443"},
+		},
+		{
+			name: "IPv6 hosts are bracketed",
+			reports: []securityv1alpha1.TLSComplianceReport{
+				mk("2001:db8::1", 443, securityv1alpha1.ComplianceStatusPending),
+			},
+			want: []string{"[2001:db8::1]:443"},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := countPendingReports(tc.reports); got != tc.want {
-				t.Errorf("countPendingReports() = %d, want %d", got, tc.want)
+			got := pendingReports(tc.reports)
+			if len(got) != len(tc.want) {
+				t.Fatalf("pendingReports() = %v, want %v", got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Errorf("pendingReports()[%d] = %q, want %q", i, got[i], tc.want[i])
+				}
 			}
 		})
 	}
