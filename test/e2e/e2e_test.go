@@ -1274,7 +1274,7 @@ spec:
 			lines := strings.Split(strings.TrimSpace(output), "\n")
 			Expect(len(lines)).To(BeNumerically(">=", 3), "expected header + separator + at least 1 data row")
 			Expect(lines[0]).To(Equal("| Host | Port | Source | Compliance | Grade | KeyStrength | FS | ServerPrefersOwnCiphers | " +
-				"TLS1.3 | TLS1.2 | TLS1.0 | PQC | MLKEM | Trust | CertExpiry | Age |"))
+				"TLS1.3 | TLS1.2 | TLS1.0 | PQC | PQC Policy | MLKEM | Trust | CertExpiry | Age |"))
 			Expect(lines[1]).To(ContainSubstring("---"))
 
 			for _, line := range lines {
@@ -1828,7 +1828,7 @@ spec:
 
 			// Workload-keyed cases use the owner kind (Pod, ReplicaSet, Node,
 			// DaemonSet, ...), so accept any kind token here.
-			casePattern := regexp.MustCompile(`^(ns/\S+ )?[A-Za-z][A-Za-z0-9]*/\S+ port/\d+( #\d+)?$`)
+			casePattern := regexp.MustCompile(`^(ns/\S+ )?[A-Za-z][A-Za-z0-9]*/\S+ port/\d+( #\d+)?( pqc-policy/\S+)?$`)
 			for _, testCase := range suite.TestCases {
 				Expect(testCase.Name).To(MatchRegexp(casePattern.String()), "testcase name %q", testCase.Name)
 				Expect(testCase.ClassName).NotTo(BeEmpty())
