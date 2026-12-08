@@ -85,7 +85,7 @@ kubectl delete -f https://github.com/sebrandon1/tls-compliance-operator/releases
 - Kubernetes v1.28+ or OpenShift 4.x
 - kubectl or oc CLI
 - Cluster-admin privileges (for CRD installation)
-- Go 1.27.4+ (for development)
+- Go 1.27.5+ (for development)
 
 ## Development
 
