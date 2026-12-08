@@ -134,6 +134,8 @@ type operatorConfig struct {
 	dryRun                 bool
 	requirePQC             bool
 	pqcPolicy              string
+	requirePQCPolicy       bool
+	allowTransitional      bool
 	expectedGroups         string
 	groupsMode             string
 	failOnGroupMismatch    bool
@@ -265,6 +267,10 @@ func registerOperatorFlags(fs *flag.FlagSet, cfg *operatorConfig) {
 		"With --run-once, exit 1 unless every scannable endpoint is PQCReady or PQCFull (TLS 1.3 with ML-KEM); unscannable endpoints are skipped")
 	fs.StringVar(&cfg.pqcPolicy, "pqc-policy", "none",
 		"Post-quantum policy to grade each report against: none or cnsa2 (NSA CNSA 2.0: TLS 1.3 only, ML-KEM-1024, ML-DSA-87)")
+	fs.BoolVar(&cfg.requirePQCPolicy, "require-pqc-policy", false,
+		"With --run-once, exit 1 when any scannable endpoint is graded NonCompliant by --pqc-policy (requires --pqc-policy; unscannable endpoints are skipped)")
+	fs.BoolVar(&cfg.allowTransitional, "allow-transitional", true,
+		"With --require-pqc-policy, treat Transitional endpoints as passing; set false to fail on them too")
 	fs.StringVar(&cfg.expectedGroups, "expected-groups", "",
 		"Comma-separated TLS groups every scannable endpoint must advertise (e.g. X25519MLKEM768,X25519)")
 	fs.StringVar(&cfg.groupsMode, "expected-groups-mode", "contains",
@@ -488,6 +494,21 @@ func checkConfig(cfg *operatorConfig) (warnings []string, _ error) {
 
 	if cfg.requirePQC && !cfg.runOnce {
 		warnings = append(warnings, "WARNING: --require-pqc only affects the --run-once exit code; it is ignored in periodic mode")
+	}
+
+	if cfg.requirePQCPolicy {
+		policy, err := pqcpolicy.ParsePolicy(cfg.pqcPolicy)
+		if err != nil {
+			return warnings, fmt.Errorf("--require-pqc-policy requires a valid --pqc-policy: %w", err)
+		}
+		if policy == pqcpolicy.PolicyNone {
+			return warnings, fmt.Errorf("--require-pqc-policy requires --pqc-policy to be set (e.g. --pqc-policy=cnsa2)")
+		}
+		if !cfg.runOnce {
+			warnings = append(warnings, "WARNING: --require-pqc-policy only affects the --run-once exit code; it is ignored in periodic mode")
+		}
+	} else if !cfg.allowTransitional {
+		warnings = append(warnings, "WARNING: --allow-transitional only affects --require-pqc-policy; it is ignored")
 	}
 
 	if cfg.tlsProfileType != "" {
@@ -952,6 +973,20 @@ func runOnceAndExit(ctx context.Context, cancel context.CancelFunc, mgr ctrl.Man
 		}
 	}
 
+	if exitCode == 0 && cfg.requirePQCPolicy {
+		gate := export.EvaluatePQCPolicyGate(reports)
+		setupLog.Info("PQC policy gate results",
+			"policy", gate.Policy, "compliant", gate.Compliant,
+			"transitional", gate.Transitional, "nonCompliant", gate.NonCompliant,
+			"skipped", gate.Skipped)
+		if !gate.Passed(cfg.allowTransitional) {
+			exitCode = 1
+			setupLog.Info("endpoints are not compliant with the PQC policy", "exitCode", exitCode,
+				"nonCompliant", gate.NonCompliantReports,
+				"transitional", gate.TransitionalReports)
+		}
+	}
+
 	if cfg.expectedGroups != "" {
 		groups := export.SplitGroups(cfg.expectedGroups)
 		// The mode was validated in validateConfig, which exits on an unknown value.
@@ -1069,6 +1104,8 @@ var envFlagMapping = []struct {
 	{"TLS_COMPLIANCE_RUN_ONCE", "run-once"},
 	{"TLS_COMPLIANCE_DRY_RUN", "dry-run"},
 	{"TLS_COMPLIANCE_REQUIRE_PQC", "require-pqc"},
+	{"TLS_COMPLIANCE_REQUIRE_PQC_POLICY", "require-pqc-policy"},
+	{"TLS_COMPLIANCE_ALLOW_TRANSITIONAL", "allow-transitional"},
 	{"TLS_COMPLIANCE_EXPECTED_GROUPS", "expected-groups"},
 	{"TLS_COMPLIANCE_EXPECTED_GROUPS_MODE", "expected-groups-mode"},
 	{"TLS_COMPLIANCE_PQC_POLICY", "pqc-policy"},
@@ -1160,7 +1197,7 @@ func validateEnvValue(flagName, value string) error {
 		if value != "text" && value != "json" {
 			return fmt.Errorf("must be text or json, got %q", value)
 		}
-	case "run-once", "dry-run", "require-pqc", "fail-on-group-mismatch", "scan-all-ports", "discover-starttls-ports", "discover-listening-ports", "enumerate-ciphers", "detect-cipher-preference", "metrics-per-endpoint":
+	case "run-once", "dry-run", "require-pqc", "require-pqc-policy", "allow-transitional", "fail-on-group-mismatch", "scan-all-ports", "discover-starttls-ports", "discover-listening-ports", "enumerate-ciphers", "detect-cipher-preference", "metrics-per-endpoint":
 		if value != "true" && value != "false" && value != "1" && value != "0" {
 			return fmt.Errorf("must be true or false, got %q", value)
 		}

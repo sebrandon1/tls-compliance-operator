@@ -72,6 +72,52 @@ The verdict is also written into the JUnit report: every endpoint the gate fails
 becomes a failing testcase, so a CI system reading the report shows the same
 result as the exit code.
 
+### PQC policy gate
+
+`--require-pqc-policy` is the policy counterpart to `--require-pqc`. It reads
+`status.pqcPolicy`, the grade written by
+[`--pqc-policy`](pqc-mlkem.md#cnsa-20-policy), and fails the run when a
+scannable endpoint is graded below the policy.
+
+| `status.pqcPolicy.status` | `--allow-transitional=true` (default) | `--allow-transitional=false` |
+|---|---|---|
+| `Compliant` | pass | pass |
+| `Transitional` | pass | fail |
+| `NonCompliant` | fail | fail |
+| no `pqcPolicy` on a scannable report | fail | fail |
+
+Requirements and behavior:
+
+- The manager requires `--pqc-policy` to be set (anything but `none`), and
+  exits at startup otherwise. Without a policy nothing is graded, so the gate
+  would have nothing to assert on.
+- Endpoints skipped by the PQC gate (Timeout, Unreachable, `PlaintextHTTP`, …)
+  are skipped here too, and counted separately.
+- A scannable report with no `status.pqcPolicy` **fails** rather than being
+  skipped: with a policy configured, a missing grade means the endpoint does
+  not demonstrate compliance. Stale reports from a run before
+  `--pqc-policy` was added fall into this bucket, so re-scan before gating.
+- Ignored outside `--run-once` mode; the flag only changes the exit code.
+
+```bash
+bin/manager --run-once --pqc-policy=cnsa2 --require-pqc-policy
+kubectl tlsreport summary --require-pqc-policy --allow-transitional=false
+```
+
+`kubectl tlsreport summary` prints the gate:
+
+```
+PQC Policy Gate (cnsa2)
+---------------
+  Compliant:      9
+  Transitional:   2
+  Non-Compliant:  1
+  Skipped:        3
+
+Non-compliant endpoints:
+  legacy.example.com:8443 (TLS 1.2 only; no ML-KEM)
+```
+
 ### Group assertion
 
 `--expected-groups` asserts the TLS named groups an endpoint advertises. Add
@@ -110,6 +156,9 @@ bin/manager --run-once \
 | `--output-file` | `TLS_COMPLIANCE_OUTPUT_FILE` | Path to write results (defaults to stdout) |
 | `--scan-all-ports` | `TLS_COMPLIANCE_SCAN_ALL_PORTS` | Scan all declared TCP container ports on pods, not just known TLS ports |
 | `--require-pqc` | `TLS_COMPLIANCE_REQUIRE_PQC` | Exit 1 unless every scannable endpoint is `PQCReady` or `PQCFull` (see [PQC-only gate](#pqc-only-gate)) |
+| `--pqc-policy` | `TLS_COMPLIANCE_PQC_POLICY` | Policy to grade reports against (`none`, `cnsa2`); required by `--require-pqc-policy` |
+| `--require-pqc-policy` | `TLS_COMPLIANCE_REQUIRE_PQC_POLICY` | Exit 1 when a scannable endpoint's `status.pqcPolicy` is `NonCompliant` (see [PQC policy gate](#pqc-policy-gate)) |
+| `--allow-transitional` | `TLS_COMPLIANCE_ALLOW_TRANSITIONAL` | With `--require-pqc-policy`, treat `Transitional` as passing (default `true`) |
 
 In run-once mode, leader election, health probes, and metrics serving are
 automatically disabled since they are not needed for a one-shot scan.
