@@ -1,0 +1,63 @@
+# promtool unit tests for TLSEndpointPQCReadinessRegression.
+#
+# The harness (hack/test-rules.sh) extracts .spec from
+# config/prometheus/alerting-rules.yaml into rules.generated.yaml next to a
+# copy of this file, because promtool resolves rule_files relative to the test
+# file's directory.
+#
+# The alert is:
+#   delta(sum(tls_compliance_pqc_readiness{readiness=~"PQCReady|PQCFull"})[1h:5m]) < -1
+#
+# Regression this guards (#745): the alert once counted PQCReady only, so an
+# endpoint upgrading from PQCReady to PQCFull looked like lost readiness and
+# fired a false alert for an endpoint that had in fact improved.
+
+rule_files:
+  - rules.generated.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # The sum of PQCReady + PQCFull is flat across the upgrade, so delta is 0.
+  # PQCReady drops by 2, so a rule that counted PQCReady alone would see
+  # delta = -2 and fire: that is the #745 regression this case pins down.
+  - name: a PQCReady to PQCFull upgrade must not fire
+    interval: 1m
+    input_series:
+      - series: 'tls_compliance_pqc_readiness{host="upgrade.example.com",port="443",readiness="PQCReady"}'
+        values: '2+0x15 0+0x119'
+      - series: 'tls_compliance_pqc_readiness{host="upgrade.example.com",port="443",readiness="PQCFull"}'
+        values: '0+0x15 2+0x119'
+    alert_rule_test:
+      # The upgrade lands at t=16m; 1h is inside the window that still spans
+      # it and past the 30m `for`.
+      - eval_time: 1h
+        alertname: TLSEndpointPQCReadinessRegression
+        exp_alerts: []
+      # Well after the upgrade: the lookback window holds only flat data.
+      - eval_time: 3h
+        alertname: TLSEndpointPQCReadinessRegression
+        exp_alerts: []
+
+  # An endpoint losing its PQ readiness drops the sum by 3, which is more than
+  # the 1 the alert tolerates. It must be pending immediately and fire after
+  # the 30m `for`.
+  - name: losing PQ readiness must fire
+    interval: 1m
+    input_series:
+      - series: 'tls_compliance_pqc_readiness{host="regress.example.com",port="443",readiness="PQCReady"}'
+        values: '3+0x10 0+0x200'
+    alert_rule_test:
+      # 4m after the drop: inside the 30m `for`, so pending, not firing.
+      - eval_time: 15m
+        alertname: TLSEndpointPQCReadinessRegression
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: TLSEndpointPQCReadinessRegression
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "PQC-ready endpoint count is declining"
+              description: "The number of endpoints with a post-quantum key exchange (PQCReady or PQCFull) has dropped by more than 1 over the last hour. Post-quantum readiness may be regressing."
+              runbook_url: "https://github.com/sebrandon1/tls-compliance-operator/blob/main/docs/troubleshooting.md#common-compliance-statuses"
