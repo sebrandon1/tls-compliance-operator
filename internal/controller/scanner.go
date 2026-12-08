@@ -253,6 +253,31 @@ func (r *EndpointReconciler) DrainInFlightChecks(ctx context.Context) {
 	}
 }
 
+// CollectRunOnceReports waits for in-flight TLS checks to finish, then returns
+// the reports a run-once run should gate on.
+//
+// The periodic scan skips any endpoint whose check is already running, because
+// the async reconcile path claimed it. Returning as soon as the scan cycle ends
+// therefore reports on rows that are still Pending — and every gate treats
+// Pending as unscannable, so a run-once gate could pass vacuously. Draining
+// first makes the scan's view of the cluster complete.
+//
+// Reports are read through APIReader rather than the cached client so the
+// status writes from the drained checks are visible.
+func (r *EndpointReconciler) CollectRunOnceReports(
+	ctx context.Context, drainTimeout time.Duration,
+) ([]securityv1alpha1.TLSComplianceReport, error) {
+	drainCtx, cancel := context.WithTimeout(ctx, drainTimeout)
+	defer cancel()
+	r.DrainInFlightChecks(drainCtx)
+
+	var list securityv1alpha1.TLSComplianceReportList
+	if err := r.apiReader().List(ctx, &list); err != nil {
+		return nil, fmt.Errorf("failed to list TLSComplianceReports: %w", err)
+	}
+	return r.ReportsInFilter(list.Items), nil
+}
+
 func (r *EndpointReconciler) asyncCheckTimeout() time.Duration {
 	if r.checkTimeout > 0 {
 		return r.checkTimeout
