@@ -111,7 +111,11 @@ jobs:
 
   publish-chart:
     name: Publish Helm Chart
-    needs: test
+    # Depend on the image job, not just the tests: the chart's appVersion is the
+    # release tag, so publishing it while the image build failed would advertise
+    # a chart that deploys an image which does not exist. build-and-push already
+    # needs the tests.
+    needs: build-and-push
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
