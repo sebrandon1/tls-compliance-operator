@@ -207,6 +207,10 @@ counted and listed in the summary so a skip is never silent — see the
 [CI integration guide](ci-integration.md#pqc-only-gate) for the full exit-code
 table and sample output.
 
+The key-exchange gate says nothing about certificates. To gate on the policy
+grade instead, use `--require-pqc-policy` with `--pqc-policy=cnsa2`; see the
+[PQC policy gate](ci-integration.md#pqc-policy-gate).
+
 ## Summary View
 
 `kubectl tlsreport summary` includes a PQC readiness section:
