@@ -48,6 +48,9 @@ kubectl apply -f https://github.com/sebrandon1/tls-compliance-operator/releases/
 
 For a walkthrough from deploy through export, see [Quick Start](docs/quickstart.md).
 
+Prefer Helm? Every release publishes the chart to `oci://quay.io/bapalm/charts` —
+see [Install with Helm](docs/installation.md#install-with-helm).
+
 Prefer OLM? The operator is also on [OperatorHub.io](https://operatorhub.io/operator/tls-compliance-operator)
 and in the OpenShift community catalog — see [Install with OperatorHub](docs/installation.md#install-with-operatorhub).
 
@@ -62,7 +65,7 @@ kubectl delete -f https://github.com/sebrandon1/tls-compliance-operator/releases
 | Guide | Description |
 |-------|-------------|
 | [Quick Start](docs/quickstart.md) | Deploy, view reports, create a target, export |
-| [Installation](docs/installation.md) | Deploy to your cluster in one command |
+| [Installation](docs/installation.md) | Deploy with the release manifest, Helm, or OLM |
 | [Configuration](docs/configuration.md) | Flags, environment variables, resource sizing |
 | [Architecture](docs/architecture.md) | How the operator works, compliance logic |
 | [Viewing Reports](docs/viewing-reports.md) | Compliance status, cipher grades, certificate info |
