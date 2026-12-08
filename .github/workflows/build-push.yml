@@ -109,6 +109,52 @@ jobs:
             --output /tmp/tlsreport.yaml
           gh release upload "$TAG" /tmp/tlsreport.yaml --clobber
 
+  publish-chart:
+    name: Publish Helm Chart
+    needs: test
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: Azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Log in to Quay.io
+        run: |
+          echo "${{ secrets.QUAY_PASSWORD }}" \
+            | helm registry login "${{ env.REGISTRY }}" \
+                --username "${{ secrets.QUAY_USERNAME }}" --password-stdin
+
+      - name: Package the chart for this release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # Chart version tracks the operator version exactly: chart 1.2.3
+          # deploys image v1.2.3. The leading "v" is not valid in the chart
+          # version, so it is stripped there and kept in appVersion.
+          make helm-package HELM_CHART_VERSION="${TAG#v}" HELM_APP_VERSION="${TAG}"
+
+      - name: Push the chart to the OCI registry
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # Charts live in their own repository so their tags never mix with
+          # the image tags in ${IMAGE_NAME}.
+          helm push "dist/tls-compliance-operator-${TAG#v}.tgz" \
+            "oci://${{ env.REGISTRY }}/bapalm/charts"
+
+      - name: Verify the published chart
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          helm show chart "oci://${{ env.REGISTRY }}/bapalm/charts/tls-compliance-operator" \
+            --version "${TAG#v}"
+
   build-and-push:
     name: Build and Push Multi-Arch Image
     needs: test

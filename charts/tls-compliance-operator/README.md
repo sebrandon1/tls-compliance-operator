@@ -11,6 +11,17 @@ helm install tls-compliance-operator charts/tls-compliance-operator \
   --set config.includeNamespaces=production,staging
 ```
 
+## Install from the registry
+
+Every release publishes the chart to quay.io as an OCI artifact, versioned in
+lockstep with the operator (chart `1.2.3` deploys image `v1.2.3`):
+
+```bash
+helm install tls-compliance-operator \
+  oci://quay.io/bapalm/charts/tls-compliance-operator --version 1.2.3 \
+  --namespace tls-compliance-operator-system --create-namespace
+```
+
 ## Values → manager flags
 
 A flag is passed to the manager only when its value is non-empty, so leaving a
@@ -82,5 +93,11 @@ kubectl apply -f config/prometheus/alerting-rules.yaml
 
 ```bash
 make helm-lint        # helm lint --strict, then render with default values
+make helm-crds        # regenerate crds/ from config/crd/bases
 make check-helm-crds  # fail when crds/ drifts from config/crd/bases
+make helm-package     # dist/tls-compliance-operator-<version>.tgz
 ```
+
+`make helm-package HELM_CHART_VERSION=1.2.3 HELM_APP_VERSION=v1.2.3` is what the
+release workflow runs; without the overrides the versions come from
+`Chart.yaml`.
