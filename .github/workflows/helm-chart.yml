@@ -52,3 +52,6 @@ jobs:
 
       - name: Lint and render the chart
         run: make helm-lint
+
+      - name: Package the chart
+        run: make helm-package

@@ -2,6 +2,9 @@ apiVersion: v2
 name: tls-compliance-operator
 description: Discovers TLS endpoints in a cluster and probes TLS versions, ciphers, certificates and post-quantum (ML-KEM) readiness.
 type: application
+# In-repo defaults for `helm install ./charts/...`. A release packages the chart
+# with --version <tag without v> --app-version <tag>, so the published version
+# tracks the operator version (chart 1.2.3 deploys image v1.2.3).
 version: 0.1.0
 appVersion: "v1.2.3"
 home: https://github.com/sebrandon1/tls-compliance-operator

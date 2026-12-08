@@ -278,6 +278,11 @@ KUBECTL ?= kubectl
 KIND ?= kind
 HELM ?= helm
 HELM_RELEASE ?= tls-compliance-operator
+# Override when packaging a release, e.g. HELM_CHART_VERSION=1.2.3
+# HELM_APP_VERSION=v1.2.3. Empty keeps the values in Chart.yaml.
+HELM_CHART_VERSION ?=
+HELM_APP_VERSION ?=
+HELM_PACKAGE_FLAGS ?= $(if $(HELM_CHART_VERSION),--version $(HELM_CHART_VERSION)) $(if $(HELM_APP_VERSION),--app-version $(HELM_APP_VERSION))
 KUSTOMIZE ?= $(LOCALBIN)/kustomize
 CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 ENVTEST ?= $(LOCALBIN)/setup-envtest
@@ -324,6 +329,11 @@ check-helm-crds: manifests ## Fail when charts/tls-compliance-operator/crds drif
 helm-lint: ## Lint the Helm chart and render it with default values.
 	$(HELM) lint charts/tls-compliance-operator --strict
 	$(HELM) template $(HELM_RELEASE) charts/tls-compliance-operator > /dev/null
+
+.PHONY: helm-package
+helm-package: ## Package the Helm chart into dist/ (versions default to Chart.yaml).
+	mkdir -p dist
+	$(HELM) package charts/tls-compliance-operator --destination dist/ $(HELM_PACKAGE_FLAGS)
 
 .PHONY: kustomize
 kustomize: $(KUSTOMIZE) ## Download kustomize locally if necessary.
