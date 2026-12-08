@@ -26,6 +26,7 @@ import (
 	"time"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 )
 
 // JUnitTestSuites is the top-level JUnit XML element.
@@ -40,6 +41,7 @@ type JUnitTestSuite struct {
 	Name      string          `xml:"name,attr"`
 	Tests     int             `xml:"tests,attr"`
 	Failures  int             `xml:"failures,attr"`
+	Skipped   int             `xml:"skipped,attr,omitempty"`
 	Time      string          `xml:"time,attr,omitempty"`
 	TestCases []JUnitTestCase `xml:"testcase"`
 }
@@ -52,6 +54,13 @@ type JUnitTestCase struct {
 	Time       string          `xml:"time,attr,omitempty"`
 	Properties []JUnitProperty `xml:"properties>property,omitempty"`
 	Failure    *JUnitFailure   `xml:"failure,omitempty"`
+	Skipped    *JUnitSkipped   `xml:"skipped,omitempty"`
+}
+
+// JUnitSkipped marks a case that was evaluated but not asserted as a pass or a
+// failure, such as a Transitional PQC policy grade.
+type JUnitSkipped struct {
+	Message string `xml:"message,attr,omitempty"`
 }
 
 // JUnitProperty is a single testcase property.
@@ -94,7 +103,7 @@ func WriteJUnit(w io.Writer, reports []securityv1alpha1.TLSComplianceReport) err
 func WriteJUnitWithOptions(
 	w io.Writer, reports []securityv1alpha1.TLSComplianceReport, opts JUnitOptions,
 ) error {
-	var failures int
+	var failures, skipped int
 	var totalDuration time.Duration
 	cases := make([]JUnitTestCase, 0, len(reports))
 	seenNames := make(map[string]int, len(reports))
@@ -119,12 +128,26 @@ func WriteJUnitWithOptions(
 			}
 		}
 		cases = append(cases, tc)
+
+		// The policy grade is asserted separately from general compliance: an
+		// endpoint can be TLS-compliant and still miss CNSA 2.0.
+		if ptc := policyTestCase(&reports[i]); ptc != nil {
+			makeUniqueCaseName(ptc, seenNames)
+			switch {
+			case ptc.Failure != nil:
+				failures++
+			case ptc.Skipped != nil:
+				skipped++
+			}
+			cases = append(cases, *ptc)
+		}
 	}
 
 	suite := JUnitTestSuite{
 		Name:      "TLS Compliance",
 		Tests:     len(cases),
 		Failures:  failures,
+		Skipped:   skipped,
 		TestCases: cases,
 	}
 	if totalDuration > 0 {
@@ -311,6 +334,55 @@ func reportToTestCase(r *securityv1alpha1.TLSComplianceReport) JUnitTestCase {
 	return tc
 }
 
+// policyTestCase renders the endpoint's PQC policy grade as its own testcase.
+// It returns nil when the report carries no policy result, leaving reports from
+// runs without --pqc-policy exactly as they were.
+//
+// A NonCompliant grade is a failure whose message lists the unmet
+// requirements; Transitional is a skipped case, since it is neither a pass nor
+// a failure of the policy; Compliant passes.
+func policyTestCase(r *securityv1alpha1.TLSComplianceReport) *JUnitTestCase {
+	policy := r.Status.PQCPolicy
+	if policy == nil {
+		return nil
+	}
+
+	tc := &JUnitTestCase{
+		Name:      CaseName(r) + " pqc-policy/" + policy.Policy,
+		ClassName: "PQC Policy",
+		Properties: []JUnitProperty{
+			{Name: "endpoint", Value: endpointName(r)},
+			{Name: "pqcPolicy", Value: policy.Policy},
+			{Name: "pqcPolicyStatus", Value: policy.Status},
+		},
+	}
+
+	reasons := strings.Join(policy.Reasons, "; ")
+	switch policy.Status {
+	case string(pqcpolicy.StatusCompliant):
+		// pass
+	case string(pqcpolicy.StatusTransitional):
+		message := "Transitional: accepted only as a stopgap"
+		if reasons != "" {
+			message += " (" + reasons + ")"
+		}
+		tc.Skipped = &JUnitSkipped{Message: message}
+	case string(pqcpolicy.StatusNonCompliant):
+		message := fmt.Sprintf("NonCompliant: does not satisfy the %s policy", policy.Policy)
+		if reasons != "" {
+			message += ": " + reasons
+		}
+		tc.Failure = &JUnitFailure{
+			Message: message,
+			Text:    strings.Join(policy.Reasons, "\n"),
+		}
+	default:
+		tc.Skipped = &JUnitSkipped{Message: "unknown policy status " + strconv.Quote(policy.Status)}
+	}
+
+	return tc
+}
+
 // junitProperties keeps per-endpoint detail out of the case name.
 func junitProperties(r *securityv1alpha1.TLSComplianceReport) []JUnitProperty {
 	props := []JUnitProperty{
@@ -325,6 +397,9 @@ func junitProperties(r *securityv1alpha1.TLSComplianceReport) []JUnitProperty {
 	}
 	if r.Status.PQCReadiness != "" {
 		props = append(props, JUnitProperty{Name: "pqcReadiness", Value: string(r.Status.PQCReadiness)})
+	}
+	if r.Status.PQCPolicy != nil {
+		props = append(props, JUnitProperty{Name: "pqcPolicyStatus", Value: r.Status.PQCPolicy.Status})
 	}
 	if r.Status.CertificateInfo != nil && r.Status.CertificateInfo.NotAfter != nil {
 		props = append(props, JUnitProperty{

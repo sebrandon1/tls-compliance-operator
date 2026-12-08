@@ -21,9 +21,11 @@ import (
 	"html/template"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 )
 
 var htmlReportTmpl = template.Must(template.New("html").Parse(htmlReportSource))
@@ -61,7 +63,7 @@ th { background: #f0f0f0; }
 <table>
 <thead><tr>
 <th>Host</th><th>Port</th><th>Source</th><th>Compliance</th><th>Grade</th><th>KeyStrength</th><th>FS</th>
-<th>TLS1.3</th><th>TLS1.2</th><th>TLS1.0</th><th>PQC</th><th>MLKEM</th><th>Trust</th><th>ServerPrefersOwnCiphers</th><th>CertExpiry</th><th>Age</th>
+<th>TLS1.3</th><th>TLS1.2</th><th>TLS1.0</th><th>PQC</th><th>PQC Policy</th><th>MLKEM</th><th>Trust</th><th>ServerPrefersOwnCiphers</th><th>CertExpiry</th><th>Age</th>
 </tr></thead>
 <tbody>
 {{range .Rows}}
@@ -71,11 +73,27 @@ th { background: #f0f0f0; }
 <td><span class="pill {{.GradeClass}}">{{.Grade}}</span></td>
 <td><span class="pill {{.KeyStrengthClass}}">{{.KeyStrength}}</span></td>
 <td>{{.FS}}</td><td>{{.TLS13}}</td><td>{{.TLS12}}</td><td>{{.TLS10}}</td>
-<td>{{.PQC}}</td><td>{{.MLKEM}}</td><td>{{.Trust}}</td><td>{{.ServerPrefersOwnCiphers}}</td><td>{{.CertExpiry}}</td><td>{{.Age}}</td>
+<td>{{.PQC}}</td>
+<td>{{if .PQCPolicy}}<span class="pill {{.PQCPolicyClass}}">{{.PQCPolicy}}</span>{{end}}</td>
+<td>{{.MLKEM}}</td><td>{{.Trust}}</td><td>{{.ServerPrefersOwnCiphers}}</td><td>{{.CertExpiry}}</td><td>{{.Age}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
+{{if .PolicyDetails}}
+<h2>PQC Policy details</h2>
+<table>
+<thead><tr><th>Endpoint</th><th>Policy</th><th>Status</th><th>Reasons</th></tr></thead>
+<tbody>
+{{range .PolicyDetails}}
+<tr>
+<td>{{.Endpoint}}</td><td>{{.Policy}}</td>
+<td><span class="pill {{.Class}}">{{.Status}}</span></td><td>{{.Reasons}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{end}}
 </body>
 </html>
 `
@@ -89,6 +107,16 @@ type htmlReportData struct {
 	NonCompliant      int
 	CertExpired       int
 	Rows              []htmlReportRow
+	PolicyDetails     []htmlPolicyDetail
+}
+
+// htmlPolicyDetail is one row of the PQC policy reasons table.
+type htmlPolicyDetail struct {
+	Endpoint string
+	Policy   string
+	Status   string
+	Class    string
+	Reasons  string
 }
 
 type htmlReportRow struct {
@@ -106,6 +134,8 @@ type htmlReportRow struct {
 	TLS12                   string
 	TLS10                   string
 	PQC                     string
+	PQCPolicy               string
+	PQCPolicyClass          string
 	MLKEM                   string
 	Trust                   string
 	ServerPrefersOwnCiphers string
@@ -129,6 +159,9 @@ func WriteHTML(w io.Writer, reports []securityv1alpha1.TLSComplianceReport) erro
 	}
 	for i := range reports {
 		data.Rows = append(data.Rows, reportToHTMLRow(&reports[i], now))
+		if detail, ok := policyDetailRow(&reports[i]); ok {
+			data.PolicyDetails = append(data.PolicyDetails, detail)
+		}
 	}
 	if err := htmlReportTmpl.Execute(w, &data); err != nil {
 		return fmt.Errorf("encoding HTML: %w", err)
@@ -162,11 +195,46 @@ func reportToHTMLRow(r *securityv1alpha1.TLSComplianceReport, now time.Time) htm
 		TLS12:                   strconv.FormatBool(r.Status.TLSVersions.TLS12),
 		TLS10:                   strconv.FormatBool(r.Status.TLSVersions.TLS10),
 		PQC:                     string(r.Status.PQCReadiness),
+		PQCPolicy:               pqcPolicyStatus(r),
+		PQCPolicyClass:          pqcPolicyHTMLClass(r),
 		MLKEM:                   strconv.FormatBool(r.Status.MLKEMSupported),
 		Trust:                   trust,
 		ServerPrefersOwnCiphers: boolPointerString(r.Status.ServerPrefersOwnCiphers),
 		CertExpiry:              certExpiry,
 		Age:                     age,
+	}
+}
+
+// policyDetailRow renders the reasons behind a graded endpoint. Reports with no
+// policy result, or with no reasons, produce no row.
+func policyDetailRow(r *securityv1alpha1.TLSComplianceReport) (htmlPolicyDetail, bool) {
+	policy := r.Status.PQCPolicy
+	if policy == nil || len(policy.Reasons) == 0 {
+		return htmlPolicyDetail{}, false
+	}
+	return htmlPolicyDetail{
+		Endpoint: endpointName(r),
+		Policy:   policy.Policy,
+		Status:   policy.Status,
+		Class:    pqcPolicyHTMLClass(r),
+		Reasons:  strings.Join(policy.Reasons, "; "),
+	}, true
+}
+
+// pqcPolicyHTMLClass maps a policy grade to a pill style.
+func pqcPolicyHTMLClass(r *securityv1alpha1.TLSComplianceReport) string {
+	if r.Status.PQCPolicy == nil {
+		return "info"
+	}
+	switch r.Status.PQCPolicy.Status {
+	case string(pqcpolicy.StatusCompliant):
+		return "ok"
+	case string(pqcpolicy.StatusTransitional):
+		return "warn"
+	case string(pqcpolicy.StatusNonCompliant):
+		return "bad"
+	default:
+		return "info"
 	}
 }
 
