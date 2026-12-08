@@ -36,6 +36,14 @@ import (
 // cleartext upgrade handshake and then serves TLS using cert.
 func startSTARTTLSServer(t *testing.T, proto starttlsProtocol, cert tls.Certificate) (string, int, func()) {
 	t.Helper()
+	return startSTARTTLSServerFunc(t, func(conn net.Conn) { serveSTARTTLS(conn, proto, cert) })
+}
+
+// startSTARTTLSServerFunc starts a fake STARTTLS server that hands every
+// accepted connection to serve, for cases the per-protocol handlers cannot
+// express.
+func startSTARTTLSServerFunc(t *testing.T, serve func(net.Conn)) (string, int, func()) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("failed to listen: %v", err)
@@ -47,7 +55,7 @@ func startSTARTTLSServer(t *testing.T, proto starttlsProtocol, cert tls.Certific
 			if err != nil {
 				return
 			}
-			go serveSTARTTLS(conn, proto, cert)
+			go serve(conn)
 		}
 	}()
 
@@ -1044,5 +1052,72 @@ func TestCheckEndpoint_STARTTLS_PQGroups(t *testing.T) {
 	}
 	if result.PQPreferred == nil || !*result.PQPreferred {
 		t.Errorf("PQPreferred = %v, want true", result.PQPreferred)
+	}
+}
+
+// serveXMPPStrict is the XMPP handler for a server that only answers a real
+// stream header. serveXMPP keys on a single '>' byte, which a TLS ClientHello
+// can contain by chance and then gets a plaintext reply; this one waits for
+// the "<stream:stream" text, which a ClientHello cannot carry, so the plain TLS
+// probes always time out and only STARTTLS can succeed. That is the shape of a
+// real XMPP server, which speaks only after the client opens a stream.
+func serveXMPPStrict(conn net.Conn, cert tls.Certificate) {
+	defer conn.Close()
+
+	r := bufio.NewReader(conn)
+	if !readThrough(r, "<stream:stream") {
+		return
+	}
+	_, _ = r.ReadString('>') // rest of the stream header
+	fmt.Fprintf(conn, "<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"+
+		"</stream:features>")
+	_, _ = r.ReadString('>') // consume the starttls request
+	fmt.Fprintf(conn, "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>")
+	tlsServerUpgrade(conn, cert)
+}
+
+// readThrough reads until marker has been seen, returning false when the
+// connection ends or the byte budget runs out first.
+func readThrough(r *bufio.Reader, marker string) bool {
+	window := make([]byte, 0, len(marker))
+	for read := 0; read < 8192; read++ {
+		b, err := r.ReadByte()
+		if err != nil {
+			return false
+		}
+		window = append(window, b)
+		if len(window) > len(marker) {
+			window = window[1:]
+		}
+		if string(window) == marker {
+			return true
+		}
+	}
+	return false
+}
+
+// TestCheckEndpoint_STARTTLSFallbackAfterTimeout covers a server that greets
+// nothing until the client opens a stream: every plain TLS probe times out, so
+// the endpoint is classified Timeout, and STARTTLS still has to be attempted.
+// Before the fallback accepted FailureReasonTimeout, these endpoints were
+// reported as failed checks without ever being probed (an XMPP server is a real
+// example), which also made TestCheckEndpoint_STARTTLS_NewProtocols/xmpp flake.
+func TestCheckEndpoint_STARTTLSFallbackAfterTimeout(t *testing.T) {
+	cert, _ := generateTestCert(t)
+	host, port, cleanup := startSTARTTLSServerFunc(t, func(conn net.Conn) {
+		serveXMPPStrict(conn, cert)
+	})
+	defer cleanup()
+
+	checker := checkerWithSTARTTLSOverride(300*time.Millisecond, port, starttlsProtocolXMPP)
+	result, err := checker.CheckEndpoint(context.Background(), host, port)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.FailureReason != FailureReasonNone {
+		t.Errorf("want FailureReasonNone after STARTTLS, got %q", result.FailureReason)
+	}
+	if !result.SupportsTLS12 && !result.SupportsTLS13 {
+		t.Error("expected TLS 1.2 or 1.3 support via STARTTLS")
 	}
 }

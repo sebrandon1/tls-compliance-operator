@@ -28,8 +28,13 @@ If a flag is set on the command line, its environment variable is ignored.
 | `--starttls-ports` | `TLS_COMPLIANCE_STARTTLS_PORTS` | string | `""` | Override the built-in STARTTLS port map: `proto=port[:port][,proto=port...]`. Supported protocols: `smtp`, `imap`, `ldap`, `postgres`, `mysql`, `pop3`, `lmtp`, `xmpp`, `xmpp-server`, `nntp`, `sieve`, `ftp`. An entry whose port repeats later overrides the earlier one. Unknown protocols, malformed entries, and ports outside 1-65535 fail startup. |
 
 STARTTLS is attempted only after the plaintext probes classify an endpoint as
-`NoTLS` or `Unreachable`, and the per-probe context deadline still applies to
-the cleartext exchange. Built-in STARTTLS ports: SMTP 25/587, IMAP 143, LDAP
+`NoTLS`, `Unreachable` or `Timeout`, and the per-probe context deadline still
+applies to the cleartext exchange. `Timeout` covers servers that speak only
+after the client does, such as an XMPP server waiting for a stream header: they
+answer nothing to a TLS ClientHello, so the initial probe runs out its timeout
+and the endpoint is still probed for STARTTLS. An endpoint on a STARTTLS port
+therefore takes one probe timeout longer than a plain-TLS endpoint before it is
+scanned. Built-in STARTTLS ports: SMTP 25/587, IMAP 143, LDAP
 389, PostgreSQL 5432, MySQL/MariaDB 3306/3307, POP3 110, LMTP 24, XMPP 5222,
 XMPP-server 5269, NNTP 119, Sieve 4190, FTP 21. Telnet has no standardized
 STARTTLS negotiation and is not scanned.
