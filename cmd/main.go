@@ -24,9 +24,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -956,9 +958,17 @@ func runOnceAndExit(ctx context.Context, cancel context.CancelFunc, mgr ctrl.Man
 		os.Exit(2)
 	}
 	setupLog.Info("run-once scan results", "total", len(reports))
-	if pending := countPendingReports(reports); pending > 0 {
-		setupLog.Info("WARNING: reports are still Pending after the scan; gates skip them",
-			"pending", pending, "drainTimeout", cfg.shutdownDrainTimeout.String())
+
+	// In-flight checks were drained before this list was read, so a report that
+	// is still Pending is one the scan could not check. Every gate treats
+	// Pending as unscannable, so passing here would let a run succeed without
+	// having scanned the endpoint: exit 2 (scan error) instead, and let it win
+	// over a 1 from the gate checks below.
+	if pending := pendingReports(reports); len(pending) > 0 {
+		exitCode = 2
+		setupLog.Error(nil, "the scan could not check every in-scope endpoint; reports left Pending",
+			"pending", len(pending), "endpoints", pending,
+			"drainTimeout", cfg.shutdownDrainTimeout.String())
 	}
 
 	if exitCode == 0 && export.HasNonCompliantReports(reports) {
@@ -1020,16 +1030,20 @@ func runOnceAndExit(ctx context.Context, cancel context.CancelFunc, mgr ctrl.Man
 	os.Exit(exitCode)
 }
 
-// countPendingReports counts reports whose check never completed. A run-once
-// run drains in-flight checks first, so a Pending report here means the scan
-// could not check it and the gates will skip it.
-func countPendingReports(reports []securityv1alpha1.TLSComplianceReport) int {
-	pending := 0
+// pendingReports names the reports whose check never completed, as
+// "host:port", sorted so the run's output is stable. A run-once run drains
+// in-flight checks first, so a Pending report here means the scan could not
+// check it and the gates will skip it.
+func pendingReports(reports []securityv1alpha1.TLSComplianceReport) []string {
+	var pending []string
 	for i := range reports {
-		if reports[i].Status.ComplianceStatus == securityv1alpha1.ComplianceStatusPending {
-			pending++
+		if reports[i].Status.ComplianceStatus != securityv1alpha1.ComplianceStatusPending {
+			continue
 		}
+		pending = append(pending, net.JoinHostPort(
+			reports[i].Spec.Host, strconv.Itoa(int(reports[i].Spec.Port))))
 	}
+	sort.Strings(pending)
 	return pending
 }
 

@@ -498,7 +498,7 @@ deployment. Use a narrower range when a wide scan is not needed.
 | `--fail-on-group-mismatch` | `TLS_COMPLIANCE_FAIL_ON_GROUP_MISMATCH` | bool | `false` | With `--run-once`, exit 1 when advertised groups do not satisfy `--expected-groups`. Requires `--expected-groups`. |
 | `--output-format` | `TLS_COMPLIANCE_OUTPUT_FORMAT` | string | `""` | Write scan results in this format when using `--run-once`. Supported: `csv`, `json`, `yaml`, `junit`, `markdown`, `html`, `sarif`. Results go to stdout unless `--output-file` is set. |
 | `--output-file` | `TLS_COMPLIANCE_OUTPUT_FILE` | string | `""` | Path to write scan results. Requires `--output-format`. |
-| `--shutdown-drain-timeout` | `TLS_COMPLIANCE_SHUTDOWN_DRAIN_TIMEOUT` | duration | `30s` | How long to wait for in-flight TLS checks to complete on shutdown before forcing exit. |
+| `--shutdown-drain-timeout` | `TLS_COMPLIANCE_SHUTDOWN_DRAIN_TIMEOUT` | duration | `30s` | How long to wait for in-flight TLS checks to complete on shutdown before forcing exit. In `--run-once` mode the same budget bounds the wait before reports are read, so a check that outlives it leaves its report `Pending` and the run exits 2. |
 
 ## Infrastructure
 
