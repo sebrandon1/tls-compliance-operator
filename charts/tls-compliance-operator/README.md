@@ -7,9 +7,27 @@ overlay installs, with `values.yaml` in place of `kustomize edit`.
 ```bash
 helm install tls-compliance-operator charts/tls-compliance-operator \
   --namespace tls-compliance-operator-system --create-namespace \
-  --set config.pqcPolicy=cnsa2 \
-  --set config.includeNamespaces=production,staging
+  --set config.pqcPolicy=cnsa2
 ```
+
+`--set` splits its argument on commas, so a list value has to come from a
+values file rather than `--set`:
+
+```yaml
+# values-prod.yaml
+config:
+  includeNamespaces: production,staging
+```
+
+```bash
+helm install tls-compliance-operator charts/tls-compliance-operator \
+  --namespace tls-compliance-operator-system --create-namespace \
+  -f values-prod.yaml
+```
+
+`--set config.includeNamespaces=production,staging` fails with
+`key "staging" has no value`. If you would rather not keep a values file, escape
+the comma: `--set-string 'config.includeNamespaces=production\,staging'`.
 
 ## Install from the registry
 

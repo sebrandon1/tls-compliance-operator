@@ -13,6 +13,36 @@ This creates:
 - `TLSComplianceReport` and `TLSComplianceTarget` CRDs
 - Controller deployment with RBAC, metrics service, and PodDisruptionBudget
 
+## Install with Helm
+
+Every release publishes the chart to quay.io as an OCI artifact, versioned in
+lockstep with the operator — chart `1.2.3` deploys image `v1.2.3`:
+
+```bash
+helm install tls-compliance-operator \
+  oci://quay.io/bapalm/charts/tls-compliance-operator --version 1.2.3 \
+  --namespace tls-compliance-operator-system --create-namespace
+```
+
+The chart installs the same objects as the release manifest — CRDs, RBAC, the
+manager Deployment, the secure metrics Service, a PodDisruptionBudget and a
+NetworkPolicy — configured through `values.yaml` instead of `kustomize edit`.
+To install from a checkout instead of the registry:
+
+```bash
+helm install tls-compliance-operator charts/tls-compliance-operator \
+  --namespace tls-compliance-operator-system --create-namespace
+```
+
+`--set` splits its argument on commas, so a list value such as
+`config.includeNamespaces` needs a values file (`-f values.yaml`). The
+values → flags table, resource presets and alerting rules are in the
+[chart README](../charts/tls-compliance-operator/README.md).
+
+Helm installs `crds/` on `helm install` but never upgrades them, so after a CRD
+change apply it before `helm upgrade` — see
+[CRDs](../charts/tls-compliance-operator/README.md#crds).
+
 ## Install with OperatorHub
 
 The operator is published to both OLM catalogs:
@@ -135,9 +165,19 @@ INFO  setup  Gateway API not detected, skipping Gateway resource monitoring
 
 ## Uninstall
 
+With the release manifest:
+
 ```bash
 kubectl delete -f https://github.com/sebrandon1/tls-compliance-operator/releases/latest/download/install.yaml
 ```
+
+With Helm:
+
+```bash
+helm uninstall tls-compliance-operator --namespace tls-compliance-operator-system
+```
+
+Use the one that matches how you installed the operator.
 
 ---
 

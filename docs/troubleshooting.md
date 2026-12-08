@@ -113,6 +113,14 @@ oc rollout restart deployment/tls-compliance-operator-controller-manager \
 
 ## Endpoints Stuck as Timeout or Unreachable
 
+An endpoint on a known STARTTLS port (SMTP, IMAP, LDAP, PostgreSQL, XMPP, …) is
+probed a second time over STARTTLS after the plain TLS probe times out, because
+servers that speak only after the client does answer nothing to a TLS
+ClientHello. A `Timeout` that persists therefore means both probes failed: the
+port is not answering at all, or its STARTTLS negotiation did not complete. The
+built-in port map and `--starttls-ports` are documented under
+[Scanning](configuration.md#scanning).
+
 After 3 consecutive Timeout or Unreachable results, the operator opens a
 circuit breaker for that report and skips further TLS checks for 15 minutes.
 This avoids hammering dead endpoints. Successful checks close the circuit.
