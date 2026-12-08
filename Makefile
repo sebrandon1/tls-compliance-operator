@@ -276,6 +276,8 @@ $(LOCALBIN):
 ## Tool Binaries
 KUBECTL ?= kubectl
 KIND ?= kind
+HELM ?= helm
+HELM_RELEASE ?= tls-compliance-operator
 KUSTOMIZE ?= $(LOCALBIN)/kustomize
 CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 ENVTEST ?= $(LOCALBIN)/setup-envtest
@@ -302,6 +304,27 @@ ENVTEST_K8S_VERSION ?= $(shell v='$(call gomodver,k8s.io/api)'; \
 
 GOLANGCI_LINT_VERSION ?= v2.15.0
 GOVULNCHECK_VERSION ?= v1.10.0
+.PHONY: helm-crds
+helm-crds: manifests ## Copy the generated CRDs into the Helm chart.
+	cp config/crd/bases/security.telco.openshift.io_*.yaml charts/tls-compliance-operator/crds/
+	chmod 644 charts/tls-compliance-operator/crds/*.yaml
+
+.PHONY: check-helm-crds
+check-helm-crds: manifests ## Fail when charts/tls-compliance-operator/crds drifts from config/crd/bases.
+	@set -e; \
+	for f in config/crd/bases/security.telco.openshift.io_*.yaml; do \
+		diff -u "$$f" "charts/tls-compliance-operator/crds/$$(basename "$$f")" && continue; \
+		echo ""; \
+		echo "charts/tls-compliance-operator/crds is out of date with config/crd/bases."; \
+		echo "Run: make helm-crds"; \
+		exit 1; \
+	done
+
+.PHONY: helm-lint
+helm-lint: ## Lint the Helm chart and render it with default values.
+	$(HELM) lint charts/tls-compliance-operator --strict
+	$(HELM) template $(HELM_RELEASE) charts/tls-compliance-operator > /dev/null
+
 .PHONY: kustomize
 kustomize: $(KUSTOMIZE) ## Download kustomize locally if necessary.
 $(KUSTOMIZE): $(LOCALBIN)

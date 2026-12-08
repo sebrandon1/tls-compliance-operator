@@ -56,6 +56,11 @@ make install                  # CRDs only
 make deploy IMG=<img>
 make build-installer IMG=<img>  # dist/install.yaml (gitignored; git add -f)
 make check-install-manifest    # fail if dist/install.yaml is stale
+
+# Helm chart
+make helm-lint                # helm lint --strict + render with default values
+make helm-crds                # regenerate charts/tls-compliance-operator/crds
+make check-helm-crds          # fail when the chart CRDs drift from config/crd/bases
 ```
 
 Requires **Go 1.27.4+**.
@@ -68,6 +73,7 @@ Requires **Go 1.27.4+**.
 | `cmd/kubectl-tlsreport/` | Cobra plugin (`kubectl tlsreport`) |
 | `plugins/tlsreport.yaml` | Krew manifest (SHA-pinned copy also uploaded on each release) |
 | `hack/package-plugin.sh` | Pack plugin binary + LICENSE into a Krew tar.gz |
+| `charts/tls-compliance-operator/` | Helm chart (CRDs generated into `crds/`) |
 | `api/v1alpha1/` | CRD types (`TLSComplianceReport`, `TLSComplianceTarget`) |
 | `internal/controller/` | Watches, periodic scan, cleanup, circuit breaker |
 | `pkg/tlscheck/` | TLS probing (`crypto/tls`, rate-limited) |

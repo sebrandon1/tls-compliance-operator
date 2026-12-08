@@ -1,0 +1,19 @@
+{{ include "tco.fullname" . }} is installed in namespace {{ .Release.Namespace }}.
+
+The operator is discovering TLS endpoints across the cluster. Watch its reports:
+
+  kubectl get tlscompliancereports -A
+  kubectl tlsreport summary
+
+Configuration lives in the manager flags rendered from values.yaml under
+`config`. To change, for example, the scan interval:
+
+  helm upgrade {{ .Release.Name }} {{ .Chart.Name }} --reuse-values \
+    --set config.scanInterval=30m
+
+The CRDs in this chart are generated from config/crd/bases. They are installed
+on `helm install` but never upgraded by `helm upgrade`; run
+
+  make helm-crds && kubectl apply -f charts/{{ .Chart.Name }}/crds/
+
+before upgrading across a CRD change.

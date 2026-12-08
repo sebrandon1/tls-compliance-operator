@@ -1,0 +1,21 @@
+apiVersion: v2
+name: tls-compliance-operator
+description: Discovers TLS endpoints in a cluster and probes TLS versions, ciphers, certificates and post-quantum (ML-KEM) readiness.
+type: application
+version: 0.1.0
+appVersion: "v1.2.3"
+home: https://github.com/sebrandon1/tls-compliance-operator
+sources:
+  - https://github.com/sebrandon1/tls-compliance-operator
+keywords:
+  - tls
+  - compliance
+  - post-quantum
+  - ml-kem
+  - security
+maintainers:
+  - name: Brandon Palm
+    url: https://github.com/sebrandon1
+annotations:
+  # The CRDs in crds/ are generated from config/crd/bases by `make helm-crds`.
+  tls-compliance-operator/crds-source: config/crd/bases
