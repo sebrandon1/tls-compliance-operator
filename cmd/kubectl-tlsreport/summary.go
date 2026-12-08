@@ -68,6 +68,16 @@ func runSummary(cmd *cobra.Command, _ []string) error {
 		}
 	}
 
+	if requirePQCPolicy {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout()); err != nil {
+			return err
+		}
+		gate := export.EvaluatePQCPolicyGate(reports)
+		if err := export.WritePQCPolicyGate(cmd.OutOrStdout(), &gate, allowTransitional); err != nil {
+			return err
+		}
+	}
+
 	if strings.TrimSpace(expectedGroups) != "" {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout()); err != nil {
 			return err

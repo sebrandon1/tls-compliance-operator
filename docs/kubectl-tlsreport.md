@@ -61,6 +61,8 @@ These flags are available on all subcommands:
 | `--selector` | `-l` | Label selector to filter reports |
 | `--fail-on-non-compliant` | | Exit with code 1 if any non-compliant endpoints are found |
 | `--require-pqc` | | Exit with code 1 unless every scannable endpoint is `PQCReady` or `PQCFull` (TLS 1.3 with ML-KEM); unscannable endpoints are skipped. See [PQC-Only Gate](pqc-mlkem.md#pqc-only-gate) |
+| `--require-pqc-policy` | | Exit with code 1 when any scannable endpoint's `status.pqcPolicy` is `NonCompliant`; unscannable endpoints are skipped. `summary` prints the gate. See [PQC policy gate](ci-integration.md#pqc-policy-gate) |
+| `--allow-transitional` | | With `--require-pqc-policy`, treat `Transitional` endpoints as passing (default `true`). Set `--allow-transitional=false` to fail on them too |
 | `--pqc-policy-status` | | Filter by PQC policy grade from `status.pqcPolicy`: `Compliant`, `Transitional`, or `NonCompliant`. Reports with no policy result are excluded. |
 | `--expected-groups` | | Comma-separated TLS groups every scannable endpoint must advertise (e.g. `X25519MLKEM768,X25519`) |
 | `--expected-groups-mode` | | How `--expected-groups` is compared: `contains` (default, subset) or `exact` (set equality) |

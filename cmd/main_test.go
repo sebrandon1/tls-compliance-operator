@@ -682,6 +682,8 @@ func validOperatorConfig() *operatorConfig {
 		profileRefreshInterval: 5 * time.Minute,
 		tlsCheckTimeout:        5 * time.Second,
 		maxHistoryEntries:      10,
+		// Mirrors the flag default for --allow-transitional.
+		allowTransitional: true,
 	}
 }
 
@@ -860,6 +862,66 @@ func TestCheckConfig(t *testing.T) {
 		}
 		if len(warnings) != 0 {
 			t.Errorf("unexpected warnings: %v", warnings)
+		}
+	})
+
+	t.Run("require-pqc-policy without pqc-policy is rejected", func(t *testing.T) {
+		cfg := validOperatorConfig()
+		cfg.requirePQCPolicy = true
+		cfg.runOnce = true
+		cfg.pqcPolicy = "none"
+		if _, err := checkConfig(cfg); err == nil || !strings.Contains(err.Error(), "--pqc-policy") {
+			t.Fatalf("expected an error naming --pqc-policy, got %v", err)
+		}
+	})
+
+	t.Run("require-pqc-policy with an invalid pqc-policy is rejected", func(t *testing.T) {
+		cfg := validOperatorConfig()
+		cfg.requirePQCPolicy = true
+		cfg.runOnce = true
+		cfg.pqcPolicy = "bogus"
+		if _, err := checkConfig(cfg); err == nil || !strings.Contains(err.Error(), "--pqc-policy") {
+			t.Fatalf("expected an error naming --pqc-policy, got %v", err)
+		}
+	})
+
+	t.Run("require-pqc-policy with pqc-policy and run-once is accepted", func(t *testing.T) {
+		cfg := validOperatorConfig()
+		cfg.requirePQCPolicy = true
+		cfg.runOnce = true
+		cfg.pqcPolicy = "cnsa2"
+		warnings, err := checkConfig(cfg)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(warnings) != 0 {
+			t.Errorf("unexpected warnings: %v", warnings)
+		}
+	})
+
+	t.Run("require-pqc-policy without run-once warns", func(t *testing.T) {
+		cfg := validOperatorConfig()
+		cfg.requirePQCPolicy = true
+		cfg.runOnce = false
+		cfg.pqcPolicy = "cnsa2"
+		warnings, err := checkConfig(cfg)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(warnings) != 1 || !strings.Contains(warnings[0], "--require-pqc-policy") {
+			t.Errorf("expected one --require-pqc-policy warning, got %v", warnings)
+		}
+	})
+
+	t.Run("allow-transitional without require-pqc-policy warns", func(t *testing.T) {
+		cfg := validOperatorConfig()
+		cfg.allowTransitional = false
+		warnings, err := checkConfig(cfg)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(warnings) != 1 || !strings.Contains(warnings[0], "--allow-transitional") {
+			t.Errorf("expected one --allow-transitional warning, got %v", warnings)
 		}
 	})
 

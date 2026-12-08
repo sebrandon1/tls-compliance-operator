@@ -9,8 +9,9 @@ BUNDLE_CHANNELS ?= stable
 BUNDLE_DEFAULT_CHANNEL ?= stable
 OPERATOR_SDK_VERSION ?= v1.42.3
 OPERATOR_SDK ?= $(LOCALBIN)/operator-sdk
-OPERATOR_SDK_OS ?= $(shell uname -s | tr '[:upper:]' '[:lower:]')
-OPERATOR_SDK_ARCH ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+# OS/arch naming used by the upstream release assets we download.
+TOOL_OS ?= $(shell uname -s | tr '[:upper:]' '[:lower:]')
+TOOL_ARCH ?= $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
 # Get the currently used golang install path (in GOPATH/bin, unless GOBIN is set)
 ifeq (,$(shell go env GOBIN))
@@ -63,6 +64,10 @@ test: manifests generate fmt vet setup-envtest test-krew ## Run tests.
 .PHONY: test-krew
 test-krew: ## Validate Krew plugin packaging and manifest generation.
 	hack/krew_test.sh
+
+.PHONY: test-rules
+test-rules: promtool yq ## Validate the alerting rules and run their promtool unit tests.
+	PROMTOOL="$(PROMTOOL)" YQ="$(YQ)" hack/test-rules.sh
 
 # test/testserver is a separate Go module, so the root `go test ./...` and the
 # root coverage gate cannot see it.
@@ -130,6 +135,20 @@ docker-push-testserver: ## Push the TLS test server image.
 .PHONY: check-manager-image
 check-manager-image: ## Verify config/manager uses a released quay.io image tag
 	./hack/check-manager-image.sh
+
+.PHONY: check-install-manifest
+check-install-manifest: manifests generate kustomize ## Fail if the committed dist/install.yaml is stale
+	@rendered=$$(mktemp); trap 'rm -f "$$rendered"' EXIT; \
+	img=$$(awk '/^[[:space:]]*newName:/{n=$$2} /^[[:space:]]*newTag:/{t=$$2} END{print n":"t}' config/manager/kustomization.yaml); \
+	"$(KUSTOMIZE)" build config/default > "$$rendered"; \
+	if ! diff -u dist/install.yaml "$$rendered"; then \
+		echo ""; \
+		echo "dist/install.yaml is out of date with config/crd/bases and config/default."; \
+		echo "Regenerate and commit it (dist/ is gitignored, so force-add):"; \
+		echo "    make build-installer IMG=$$img"; \
+		echo "    git add -f dist/install.yaml"; \
+		exit 1; \
+	fi
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter
@@ -262,10 +281,14 @@ CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 ENVTEST ?= $(LOCALBIN)/setup-envtest
 GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
 GOVULNCHECK = $(LOCALBIN)/govulncheck
+PROMTOOL ?= $(LOCALBIN)/promtool
+YQ ?= $(LOCALBIN)/yq
 
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.8.3
 CONTROLLER_TOOLS_VERSION ?= v0.23.0
+PROMETHEUS_VERSION ?= v3.16.0
+YQ_VERSION ?= v4.54.3
 
 #ENVTEST_VERSION is the version of controller-runtime release branch to fetch the envtest setup script
 ENVTEST_VERSION ?= $(shell v='$(call gomodver,sigs.k8s.io/controller-runtime)'; \
@@ -287,13 +310,30 @@ $(KUSTOMIZE): $(LOCALBIN)
 .PHONY: operator-sdk
 operator-sdk: $(OPERATOR_SDK) ## Download Operator SDK locally if necessary.
 $(OPERATOR_SDK): $(LOCALBIN)
-	curl -fsSL "https://github.com/operator-framework/operator-sdk/releases/download/$(OPERATOR_SDK_VERSION)/operator-sdk_$(OPERATOR_SDK_OS)_$(OPERATOR_SDK_ARCH)" -o "$@"
+	curl -fsSL "https://github.com/operator-framework/operator-sdk/releases/download/$(OPERATOR_SDK_VERSION)/operator-sdk_$(TOOL_OS)_$(TOOL_ARCH)" -o "$@"
 	chmod +x "$@"
 
 .PHONY: controller-gen
 controller-gen: $(CONTROLLER_GEN) ## Download controller-gen locally if necessary.
 $(CONTROLLER_GEN): $(LOCALBIN)
 	$(call go-install-tool,$(CONTROLLER_GEN),sigs.k8s.io/controller-tools/cmd/controller-gen,$(CONTROLLER_TOOLS_VERSION))
+
+.PHONY: promtool
+promtool: $(PROMTOOL) ## Download promtool locally if necessary.
+$(PROMTOOL): $(LOCALBIN)
+	@set -e; \
+	version=$$(echo "$(PROMETHEUS_VERSION)" | sed 's/^v//'); \
+	url="https://github.com/prometheus/prometheus/releases/download/$(PROMETHEUS_VERSION)/prometheus-$${version}.$(TOOL_OS)-$(TOOL_ARCH).tar.gz"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	echo "Downloading $$url"; \
+	curl -fsSL "$$url" | tar -xz -C "$$tmp"; \
+	install -m 0755 "$$tmp"/prometheus-*/promtool "$@"
+
+.PHONY: yq
+yq: $(YQ) ## Download yq locally if necessary.
+$(YQ): $(LOCALBIN)
+	curl -fsSL "https://github.com/mikefarah/yq/releases/download/$(YQ_VERSION)/yq_$(TOOL_OS)_$(TOOL_ARCH)" -o "$@"
+	chmod +x "$@"
 
 .PHONY: setup-envtest
 setup-envtest: envtest ## Download the binaries required for ENVTEST in the local bin directory.
