@@ -107,6 +107,23 @@ gate skips (unscannable, or no groups enumerated) are left as they are: nothing
 was asserted about them. A case that already fails for its compliance status
 keeps that failure.
 
+An endpoint with `status.pqcPolicy` also gets its own testcase, named
+`<case> pqc-policy/<policy>` with classname `PQC Policy`. A `NonCompliant`
+grade is a failure whose message lists the unmet requirements, `Transitional`
+is a skipped case carrying the reasons, and `Compliant` passes. The grade is
+also a `pqcPolicyStatus` property on the endpoint's own case:
+
+```
+<testcase name="ns/prod Service/legacy port/8443 pqc-policy/cnsa2" classname="PQC Policy">
+  <failure message="NonCompliant: does not satisfy the cnsa2 policy: TLS 1.2 or older is also offered; CNSA 2.0 requires TLS 1.3 only">TLS 1.2 or older is also offered; CNSA 2.0 requires TLS 1.3 only</failure>
+</testcase>
+<testcase name="ns/prod Service/stopgap port/8443 pqc-policy/cnsa2" classname="PQC Policy">
+  <skipped message="Transitional: accepted only as a stopgap (leaf key is ECDSA-384, ...)"></skipped>
+</testcase>
+```
+
+Reports from runs without `--pqc-policy` are unchanged.
+
 **Markdown** (for GitHub issues, wikis, and documentation):
 
 ```bash
@@ -117,9 +134,20 @@ kubectl tlsreport md  # shorthand
 Produces a Markdown table matching `kubectl tlsreport get` columns:
 
 ```
-| Host | Port | Source | Compliance | Grade | FS | TLS1.3 | TLS1.2 | TLS1.0 | PQC | MLKEM | CertExpiry | Age |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| my-service.default | 443 | Service | Compliant | A | true | true | true | false | PQCReady | true | 364 | 5m |
+| Host | Port | Source | Compliance | Grade | FS | TLS1.3 | TLS1.2 | TLS1.0 | PQC | PQC Policy | MLKEM | CertExpiry | Age |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| my-service.default | 443 | Service | Compliant | A | true | true | true | false | PQCReady | Transitional | true | 364 | 5m |
+```
+
+The `PQC Policy` column is empty for endpoints that were not graded. When a
+grade carries reasons, a `### PQC Policy details` table follows the report:
+
+```
+### PQC Policy details
+
+| Endpoint | Policy | Status | Reasons |
+| --- | --- | --- | --- |
+| my-service.default:443 | cnsa2 | Transitional | leaf key is ECDSA-384, accepted only as a stopgap; ... |
 ```
 
 **HTML** (self-contained page for dashboards and email):
@@ -129,7 +157,10 @@ kubectl tlsreport html > tls-compliance.html
 ```
 
 Inline CSS, a summary strip (compliant / warning / non-compliant / expired certs),
-and the same per-endpoint columns as Markdown. Status and grade are color-coded.
+and the same per-endpoint columns as Markdown. Status, grade, key strength and
+PQC policy are color-coded. The `PQC Policy` column is empty for endpoints that
+were not graded, and a "PQC Policy details" table with the reasons follows the
+main table when any endpoint carries one.
 
 **SARIF** (for GitHub Code Scanning):
 
