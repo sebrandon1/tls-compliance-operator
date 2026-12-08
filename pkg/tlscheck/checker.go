@@ -283,9 +283,14 @@ func (c *TLSChecker) CheckEndpoint(ctx context.Context, host string, port int) (
 			result.FailureReason = FailureReasonPlaintextHTTP
 			return result, fmt.Errorf("endpoint %s is serving plaintext HTTP without TLS", addr)
 		}
-		// Postgres and LDAP don't send data unsolicited, so the initial TLS probes
-		// may return Unreachable rather than NoTLS. Attempt STARTTLS for both.
-		if result.FailureReason == FailureReasonNoTLS || result.FailureReason == FailureReasonUnreachable {
+		// Servers that speak last send nothing in reply to a TLS ClientHello:
+		// Postgres and LDAP do not greet, and an XMPP server waits for a stream
+		// header. Depending on the server that surfaces as Unreachable (it
+		// closes at once) or Timeout (it stays silent until the probe
+		// deadline), so attempt STARTTLS for either when the port uses it.
+		if result.FailureReason == FailureReasonNoTLS ||
+			result.FailureReason == FailureReasonUnreachable ||
+			result.FailureReason == FailureReasonTimeout {
 			if proto, ok := c.resolveSTARTTLS(port); ok {
 				if starttlsResult := c.probeSTARTTLS(ctx, addr, host, proto); starttlsResult != nil {
 					starttlsResult.CheckDuration = time.Since(start)
