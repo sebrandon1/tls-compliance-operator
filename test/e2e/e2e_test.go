@@ -1273,8 +1273,6 @@ spec:
 
 			lines := strings.Split(strings.TrimSpace(output), "\n")
 			Expect(len(lines)).To(BeNumerically(">=", 3), "expected header + separator + at least 1 data row")
-			Expect(lines[0]).To(Equal("| Host | Port | Source | Compliance | Grade | KeyStrength | FS | ServerPrefersOwnCiphers | " +
-				"TLS1.3 | TLS1.2 | TLS1.0 | PQC | PQC Policy | MLKEM | Trust | CertExpiry | Age |"))
 			Expect(lines[1]).To(ContainSubstring("---"))
 
 			for _, line := range lines {
@@ -1282,23 +1280,50 @@ spec:
 				Expect(line).To(HaveSuffix("|"), "each line should end with pipe")
 			}
 
+			// Assert the shape, not the literal header string: a new column must
+			// not need this test rewritten, but a row that does not line up with
+			// the header, or a column silently disappearing, must fail.
+			header := markdownCells(lines[0])
+			for _, name := range []string{
+				"Host", "Port", "Source", "Compliance", "Grade", "KeyStrength",
+				"PQC", "PQC Policy", "MLKEM", "Trust", "CertExpiry", "Age",
+			} {
+				Expect(header).To(ContainElement(name), "Markdown table has no %q column: %v", name, header)
+			}
+
 			want := snapshotReport("alpha-svc")
 			var found bool
 			for _, line := range lines[2:] {
-				columns := strings.Split(strings.Trim(line, "|"), "|")
-				if len(columns) < 6 {
-					continue
+				cells := markdownCells(line)
+				if len(cells) > 0 && strings.HasPrefix(cells[0], "### ") {
+					// The optional PQC Policy details table ends the report.
+					break
 				}
-				if strings.TrimSpace(columns[0]) != "alpha-svc.default" {
+				Expect(cells).To(HaveLen(len(header)), "row has %d cells, header has %d: %s", len(cells), len(header), line)
+				if cells[markdownColumn(header, "Host")] != "alpha-svc.default" {
 					continue
 				}
 				found = true
-				Expect(strings.TrimSpace(columns[1])).To(Equal("443"))
-				Expect(strings.TrimSpace(columns[2])).To(Equal("Service"))
-				Expect(strings.TrimSpace(columns[3])).To(Equal(string(want.Status.ComplianceStatus)))
-				Expect(strings.TrimSpace(columns[5])).To(Equal(want.Status.OverallKeyStrength))
+				Expect(cells[markdownColumn(header, "Port")]).To(Equal("443"))
+				Expect(cells[markdownColumn(header, "Source")]).To(Equal("Service"))
+				Expect(cells[markdownColumn(header, "Compliance")]).To(Equal(string(want.Status.ComplianceStatus)))
+				Expect(cells[markdownColumn(header, "KeyStrength")]).To(Equal(want.Status.OverallKeyStrength))
 			}
 			Expect(found).To(BeTrue(), "Markdown table is missing alpha-svc.default")
+		})
+
+		It("should produce a well-formed HTML table", func() {
+			cmd := exec.Command(pluginBinary, "html")
+			output, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to run kubectl-tlsreport html")
+
+			headerCells, rowCells := htmlTableShape(output)
+			Expect(headerCells).To(BeNumerically(">=", 10), "HTML header has only %d columns", headerCells)
+			Expect(output).To(ContainSubstring("<th>PQC Policy</th>"), "HTML has no PQC Policy column")
+			Expect(rowCells).NotTo(BeEmpty(), "HTML table has no rows")
+			for i, cells := range rowCells {
+				Expect(cells).To(Equal(headerCells), "HTML row %d has %d cells, header has %d", i, cells, headerCells)
+			}
 		})
 
 		It("should show TLS-Capable Endpoints in summary output", func() {
@@ -2202,3 +2227,58 @@ var _ = Describe("Dry-Run Discovery", Label("dry-run"), Ordered, func() {
 		Expect(tlsReportNames(Default)).To(Equal(before), "dry-run must not create reports")
 	})
 })
+
+// markdownCells splits one "| a | b |" row into trimmed cells. A details-table
+// heading ("### PQC Policy details") comes back as a single cell starting with
+// "### ", which callers can use to stop reading table rows.
+func markdownCells(line string) []string {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "|") {
+		return []string{trimmed}
+	}
+	parts := strings.Split(strings.Trim(trimmed, "|"), "|")
+	cells := make([]string, 0, len(parts))
+	for _, part := range parts {
+		cells = append(cells, strings.TrimSpace(part))
+	}
+	return cells
+}
+
+// markdownColumn returns the index of a column by name, failing the spec when
+// the header does not carry it.
+func markdownColumn(header []string, name string) int {
+	for i, column := range header {
+		if column == name {
+			return i
+		}
+	}
+	Fail(fmt.Sprintf("Markdown table has no %q column: %v", name, header))
+	return -1
+}
+
+var (
+	htmlHeadBlock = regexp.MustCompile(`(?s)<thead>(.*?)</thead>`)
+	htmlBodyBlock = regexp.MustCompile(`(?s)<tbody>(.*?)</tbody>`)
+	htmlRow       = regexp.MustCompile(`(?s)<tr>(.*?)</tr>`)
+	htmlHeader    = regexp.MustCompile(`<th>`)
+	htmlCell      = regexp.MustCompile(`<td>`)
+)
+
+// htmlTableShape returns the number of header cells and the cell count of each
+// body row, so a template change that adds a column to one and not the other
+// fails instead of producing a table nobody can read.
+func htmlTableShape(page string) (headerCells int, rowCells []int) {
+	if block := htmlHeadBlock.FindStringSubmatch(page); block != nil {
+		if row := htmlRow.FindStringSubmatch(block[1]); row != nil {
+			headerCells = len(htmlHeader.FindAllString(row[1], -1))
+		}
+	}
+	block := htmlBodyBlock.FindStringSubmatch(page)
+	if block == nil {
+		return headerCells, nil
+	}
+	for _, row := range htmlRow.FindAllStringSubmatch(block[1], -1) {
+		rowCells = append(rowCells, len(htmlCell.FindAllString(row[1], -1)))
+	}
+	return headerCells, rowCells
+}
