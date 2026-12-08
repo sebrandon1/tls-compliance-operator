@@ -95,6 +95,8 @@ var (
 	targetOutputFormat  string
 	failOnNonCompliant  bool
 	requirePQC          bool
+	requirePQCPolicy    bool
+	allowTransitional   bool
 	expectedGroups      string
 	groupsMode          string
 	failOnGroupMismatch bool
@@ -117,6 +119,12 @@ func checkExitCode(reports []securityv1alpha1.TLSComplianceReport) error {
 	if requirePQC {
 		result := export.EvaluatePQCGate(reports)
 		if !result.Passed() {
+			return exitCodeError{code: 1}
+		}
+	}
+	if requirePQCPolicy {
+		result := export.EvaluatePQCPolicyGate(reports)
+		if !result.Passed(allowTransitional) {
 			return exitCodeError{code: 1}
 		}
 	}
@@ -194,6 +202,10 @@ Use --kubeconfig and --context to target a specific cluster.`,
 		"Exit with code 1 if any non-compliant endpoints are found (NonCompliant, NoTLS, PlaintextHTTP)")
 	rootCmd.PersistentFlags().BoolVar(&requirePQC, "require-pqc", false,
 		"Exit with code 1 unless every scannable endpoint is PQCReady or PQCFull (TLS 1.3 with ML-KEM); unscannable endpoints are skipped")
+	rootCmd.PersistentFlags().BoolVar(&requirePQCPolicy, "require-pqc-policy", false,
+		"Exit with code 1 when any scannable endpoint's status.pqcPolicy is NonCompliant; unscannable endpoints are skipped")
+	rootCmd.PersistentFlags().BoolVar(&allowTransitional, "allow-transitional", true,
+		"With --require-pqc-policy, treat Transitional endpoints as passing; set false to fail on them too")
 	rootCmd.PersistentFlags().StringVar(&expectedGroups, "expected-groups", "",
 		"Comma-separated TLS groups the endpoints must advertise (e.g. X25519MLKEM768,X25519)")
 	rootCmd.PersistentFlags().StringVar(&groupsMode, "expected-groups-mode", "contains",
