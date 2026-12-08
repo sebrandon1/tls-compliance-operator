@@ -28,6 +28,7 @@ make check-coverage           # default threshold 70%
 make lint                     # golangci-lint
 make lint-fix
 make security                 # gosec + govulncheck (local CI security checks)
+make test-rules               # promtool check + unit tests for config/prometheus
 
 # Run locally (current kubeconfig)
 make run
