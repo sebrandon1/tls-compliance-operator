@@ -1,0 +1,137 @@
+# Default values for tls-compliance-operator.
+#
+# Operator flags live under `config`. A flag is only passed to the manager when
+# its value is non-empty, so leaving everything empty keeps the operator's own
+# defaults (1h scan interval, 5m cleanup, 5s timeout, 5 workers, 10 checks/s).
+
+image:
+  repository: quay.io/bapalm/tls-compliance-operator
+  # Defaults to .Chart.AppVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Number of manager replicas. More than one requires leaderElection.
+replicaCount: 1
+revisionHistoryLimit: 3
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  # Defaults to the chart fullname when empty.
+  name: ""
+  annotations: {}
+
+rbac:
+  create: true
+
+leaderElection: true
+
+config:
+  # --scan-interval, e.g. 1h. Empty keeps the operator default.
+  scanInterval: ""
+  # --cleanup-interval, e.g. 5m.
+  cleanupInterval: ""
+  # --tls-check-timeout, e.g. 5s.
+  scanTimeout: ""
+  # --workers, 1-50.
+  workers: ""
+  # --rate-limit (checks per second) and --rate-burst.
+  rateLimit: ""
+  rateBurst: ""
+  # --include-namespaces / --exclude-namespaces, comma separated.
+  includeNamespaces: ""
+  excludeNamespaces: ""
+  # --pqc-policy: none or cnsa2. cnsa2 grades every report against NSA CNSA 2.0.
+  pqcPolicy: ""
+  # --require-pqc / --require-pqc-policy, only meaningful with run-once Jobs.
+  requirePQC: false
+  # --log-format (text or json) and --log-level (debug, info, error).
+  logFormat: ""
+  logLevel: ""
+  # Runtime tuning passed as environment: GOMAXPROCS and GOMEMLIMIT.
+  gomaxprocs: "1"
+  gomemlimit: "460MiB"
+  # Extra manager flags, appended last so they win over the values above.
+  extraArgs: []
+
+# Resource sizing. `resourcesPreset` selects a starting point for a cluster
+# scale; an explicit `resources` block always wins over the preset.
+#   small  - up to ~100 endpoints
+#   medium - up to ~1000 endpoints
+#   large  - more endpoints, or a short scan interval
+resourcesPreset: small
+resources: {}
+
+resourcesPresets:
+  small:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  medium:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  large:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+metrics:
+  # Secure metrics endpoint (HTTPS + authn/authz) on :8443.
+  enabled: true
+  service:
+    port: 8443
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    additionalLabels: {}
+
+# The PrometheusRule in config/prometheus/alerting-rules.yaml is not templated
+# by this chart; install it with
+#   kubectl apply -f config/prometheus/alerting-rules.yaml
+# so there is a single copy of the alert expressions.
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+networkPolicy:
+  enabled: true
+
+healthProbe:
+  port: 8081
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+terminationGracePeriodSeconds: 10

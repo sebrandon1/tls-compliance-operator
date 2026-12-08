@@ -1,0 +1,41 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tco.managerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tco.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tco.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # DNS
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # API server, plus the TLS endpoints the operator probes. The last rule is
+    # open by design: the operator must reach arbitrary in-cluster and
+    # external endpoints, so restricting it here would silently stop scans.
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 6443
+          protocol: TCP
+    - {}
+  ingress:
+    {{- if .Values.metrics.enabled }}
+    - ports:
+        - port: {{ .Values.metrics.service.port }}
+          protocol: TCP
+    {{- end }}
+    - ports:
+        - port: {{ .Values.healthProbe.port }}
+          protocol: TCP
+{{- end }}

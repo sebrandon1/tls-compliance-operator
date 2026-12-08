@@ -1,0 +1,54 @@
+name: Helm Chart
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'charts/**'
+      - 'config/crd/bases/**'
+      - 'Makefile'
+      - '.github/workflows/helm-chart.yml'
+  pull_request:
+    paths:
+      - 'charts/**'
+      - 'config/crd/bases/**'
+      - 'Makefile'
+      - '.github/workflows/helm-chart.yml'
+
+permissions: read-all
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  chart:
+    name: Run on Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Cache controller-gen
+        uses: actions/cache@v6
+        with:
+          path: bin/controller-gen*
+          key: controller-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
+
+      - name: Setup Helm
+        uses: Azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Check chart CRDs match config/crd/bases
+        run: make check-helm-crds
+
+      - name: Lint and render the chart
+        run: make helm-lint
