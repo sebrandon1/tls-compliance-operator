@@ -1417,3 +1417,44 @@ func TestPQCPolicyEnvVar(t *testing.T) {
 		t.Errorf("pqcPolicy = %q, want cnsa2 from TLS_COMPLIANCE_PQC_POLICY", cfg.pqcPolicy)
 	}
 }
+
+func TestCountPendingReports(t *testing.T) {
+	mk := func(status securityv1alpha1.ComplianceStatus) securityv1alpha1.TLSComplianceReport {
+		return securityv1alpha1.TLSComplianceReport{
+			Status: securityv1alpha1.TLSComplianceReportStatus{ComplianceStatus: status},
+		}
+	}
+
+	tests := []struct {
+		name    string
+		reports []securityv1alpha1.TLSComplianceReport
+		want    int
+	}{
+		{name: "empty", reports: nil, want: 0},
+		{
+			name: "none pending",
+			reports: []securityv1alpha1.TLSComplianceReport{
+				mk(securityv1alpha1.ComplianceStatusCompliant),
+				mk(securityv1alpha1.ComplianceStatusNonCompliant),
+			},
+			want: 0,
+		},
+		{
+			name: "mixed",
+			reports: []securityv1alpha1.TLSComplianceReport{
+				mk(securityv1alpha1.ComplianceStatusPending),
+				mk(securityv1alpha1.ComplianceStatusCompliant),
+				mk(securityv1alpha1.ComplianceStatusPending),
+			},
+			want: 2,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := countPendingReports(tc.reports); got != tc.want {
+				t.Errorf("countPendingReports() = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

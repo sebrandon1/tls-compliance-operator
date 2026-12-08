@@ -924,17 +924,21 @@ func runOnceAndExit(ctx context.Context, cancel context.CancelFunc, mgr ctrl.Man
 		exitCode = 2
 	}
 
-	var reportList securityv1alpha1.TLSComplianceReportList
-	if err := mgr.GetClient().List(ctx, &reportList); err != nil {
+	// The scan cycle skips endpoints whose check is still running, so wait for
+	// those checks before reading anything. Reports are also filtered to the
+	// requested namespaces here: cleanup does not run in run-once mode, so
+	// reports left over from earlier runs would otherwise be counted.
+	reports, err := reconciler.CollectRunOnceReports(ctx, cfg.shutdownDrainTimeout)
+	if err != nil {
 		setupLog.Error(err, "failed to list reports after scan")
 		cancel()
 		os.Exit(2)
 	}
-
-	// Cleanup does not run in run-once mode, so drop reports left over from
-	// earlier runs that the namespace filter excludes.
-	reports := reconciler.ReportsInFilter(reportList.Items)
 	setupLog.Info("run-once scan results", "total", len(reports))
+	if pending := countPendingReports(reports); pending > 0 {
+		setupLog.Info("WARNING: reports are still Pending after the scan; gates skip them",
+			"pending", pending, "drainTimeout", cfg.shutdownDrainTimeout.String())
+	}
 
 	if exitCode == 0 && export.HasNonCompliantReports(reports) {
 		exitCode = 1
@@ -978,8 +982,20 @@ func runOnceAndExit(ctx context.Context, cancel context.CancelFunc, mgr ctrl.Man
 	}
 
 	cancel()
-	drainWorkers(reconciler, cfg.shutdownDrainTimeout)
 	os.Exit(exitCode)
+}
+
+// countPendingReports counts reports whose check never completed. A run-once
+// run drains in-flight checks first, so a Pending report here means the scan
+// could not check it and the gates will skip it.
+func countPendingReports(reports []securityv1alpha1.TLSComplianceReport) int {
+	pending := 0
+	for i := range reports {
+		if reports[i].Status.ComplianceStatus == securityv1alpha1.ComplianceStatusPending {
+			pending++
+		}
+	}
+	return pending
 }
 
 func writeRunOnceOutput(reports []securityv1alpha1.TLSComplianceReport, cfg *operatorConfig) error {
