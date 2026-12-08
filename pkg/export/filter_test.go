@@ -684,3 +684,89 @@ func TestFilterReports_ByTrust(t *testing.T) {
 		t.Error("expected an error for an invalid --trust value")
 	}
 }
+
+func policyFilterReports() []securityv1alpha1.TLSComplianceReport {
+	mk := func(host, status string) securityv1alpha1.TLSComplianceReport {
+		r := securityv1alpha1.TLSComplianceReport{
+			Spec: securityv1alpha1.TLSComplianceReportSpec{Host: host, Port: 443},
+		}
+		if status != "" {
+			r.Status.PQCPolicy = &securityv1alpha1.PQCPolicyResult{Policy: "cnsa2", Status: status}
+		}
+		return r
+	}
+	return []securityv1alpha1.TLSComplianceReport{
+		mk("compliant.test", "Compliant"),
+		mk("transitional.test", "Transitional"),
+		mk("noncompliant.test", "NonCompliant"),
+		mk("ungraded.test", ""),
+	}
+}
+
+func TestFilterReports_ByPQCPolicyStatus(t *testing.T) {
+	reports := policyFilterReports()
+
+	tests := []struct {
+		filter string
+		want   []string
+	}{
+		{filter: "Compliant", want: []string{"compliant.test"}},
+		{filter: "Transitional", want: []string{"transitional.test"}},
+		{filter: "NonCompliant", want: []string{"noncompliant.test"}},
+		// Case-insensitive, like the other string filters.
+		{filter: "noncompliant", want: []string{"noncompliant.test"}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.filter, func(t *testing.T) {
+			got, err := FilterReports(reports, &FilterOptions{PQCPolicyStatus: tc.filter})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d reports, want %d (%v)", len(got), len(tc.want), hosts(got))
+			}
+			for i, want := range tc.want {
+				if got[i].Spec.Host != want {
+					t.Errorf("report %d = %q, want %q", i, got[i].Spec.Host, want)
+				}
+			}
+		})
+	}
+}
+
+func TestFilterReports_ByPQCPolicyStatus_ExcludesUngraded(t *testing.T) {
+	// A report with no status.pqcPolicy matches no grade, including Compliant.
+	reports := policyFilterReports()
+	for _, filter := range []string{"Compliant", "Transitional", "NonCompliant"} {
+		got, err := FilterReports(reports, &FilterOptions{PQCPolicyStatus: filter})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		for i := range got {
+			if got[i].Spec.Host == "ungraded.test" {
+				t.Errorf("filter %q matched the ungraded report", filter)
+			}
+		}
+	}
+}
+
+func TestFilterReports_ByPQCPolicyStatus_InvalidValue(t *testing.T) {
+	_, err := FilterReports(policyFilterReports(), &FilterOptions{PQCPolicyStatus: "Almost"})
+	if err == nil {
+		t.Fatal("expected an error for an unknown policy status")
+	}
+	for _, want := range []string{"Almost", "Compliant", "Transitional", "NonCompliant"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err, want)
+		}
+	}
+}
+
+func hosts(reports []securityv1alpha1.TLSComplianceReport) []string {
+	out := make([]string, 0, len(reports))
+	for i := range reports {
+		out = append(out, reports[i].Spec.Host)
+	}
+	return out
+}

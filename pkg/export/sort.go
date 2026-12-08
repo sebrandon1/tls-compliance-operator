@@ -22,6 +22,7 @@ import (
 	"time"
 
 	securityv1alpha1 "github.com/sebrandon1/tls-compliance-operator/api/v1alpha1"
+	"github.com/sebrandon1/tls-compliance-operator/pkg/pqcpolicy"
 )
 
 var compliancePriority = map[securityv1alpha1.ComplianceStatus]int{
@@ -40,8 +41,19 @@ var compliancePriority = map[securityv1alpha1.ComplianceStatus]int{
 	securityv1alpha1.ComplianceStatusUnknown:           12,
 }
 
+// pqcPolicyPriority orders policy grades worst-first for --sort-by pqc-policy.
+// Reports with no policy result sort after every graded one.
+var pqcPolicyPriority = map[string]int{
+	string(pqcpolicy.StatusNonCompliant): 0,
+	string(pqcpolicy.StatusTransitional): 1,
+	string(pqcpolicy.StatusCompliant):    2,
+}
+
+// pqcPolicyUnsetPriority is the sort rank for a report with no policy result.
+const pqcPolicyUnsetPriority = 3
+
 // SortReports sorts reports in place by the given key.
-// Supported keys: host, port, compliance, expiry, grade, pqc.
+// Supported keys: host, port, compliance, expiry, grade, pqc, pqc-policy.
 // Unknown or empty keys are a no-op.
 func SortReports(reports []securityv1alpha1.TLSComplianceReport, sortBy string) {
 	switch strings.ToLower(sortBy) {
@@ -70,7 +82,24 @@ func SortReports(reports []securityv1alpha1.TLSComplianceReport, sortBy string) 
 		sort.SliceStable(reports, func(i, j int) bool {
 			return emptyLast(string(reports[i].Status.PQCReadiness), string(reports[j].Status.PQCReadiness))
 		})
+	case "pqc-policy":
+		sort.SliceStable(reports, func(i, j int) bool {
+			return pqcPolicyRank(&reports[i]) < pqcPolicyRank(&reports[j])
+		})
 	}
+}
+
+// pqcPolicyRank returns the sort rank of a report's policy grade. Reports with
+// no result, or a status this build does not know, rank last.
+func pqcPolicyRank(r *securityv1alpha1.TLSComplianceReport) int {
+	if r.Status.PQCPolicy == nil {
+		return pqcPolicyUnsetPriority
+	}
+	rank, ok := pqcPolicyPriority[r.Status.PQCPolicy.Status]
+	if !ok {
+		return pqcPolicyUnsetPriority
+	}
+	return rank
 }
 
 var distantFuture = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
