@@ -27,12 +27,28 @@ metadata:
           "spec": {
             "host": "api.example.com"
           }
+        },
+        {
+          "apiVersion": "security.telco.openshift.io/v1alpha1",
+          "kind": "TLSSecurityProfile",
+          "metadata": {
+            "name": "cnsa2-baseline"
+          },
+          "spec": {
+            "ciphers": [
+              "TLS_AES_256_GCM_SHA384"
+            ],
+            "groups": [
+              "X25519MLKEM768"
+            ],
+            "minTLSVersion": "VersionTLS13"
+          }
         }
       ]
     capabilities: Deep Insights
     categories: Security
     containerImage: quay.io/bapalm/tls-compliance-operator:v1.2.3
-    createdAt: "2026-12-07T19:50:05Z"
+    createdAt: "2026-12-09T13:55:22Z"
     description: Continuously discovers TLS endpoints and reports their protocol,
       certificate, and compliance status.
     operators.operatorframework.io/builder: operator-sdk-v1.42.3
@@ -55,7 +71,11 @@ spec:
       kind: TLSComplianceTarget
       name: tlscompliancetargets.security.telco.openshift.io
       version: v1alpha1
-    - kind: TLSSecurityProfile
+    - description: A cluster-scoped TLS security profile, selected with the operator's
+        --custom-profile flag, that defines the minimum TLS version and the allowed
+        cipher suites and key exchange groups.
+      displayName: TLS Security Profile
+      kind: TLSSecurityProfile
       name: tlssecurityprofiles.security.telco.openshift.io
       version: v1alpha1
   description: |

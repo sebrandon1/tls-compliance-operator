@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - security_v1alpha1_tlscompliancetarget.yaml
   - security_v1alpha1_tlscompliancereport.yaml
+  - security_v1alpha1_tlssecurityprofile.yaml
