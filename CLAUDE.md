@@ -63,7 +63,7 @@ make helm-crds                # regenerate charts/tls-compliance-operator/crds
 make check-helm-crds          # fail when the chart CRDs drift from config/crd/bases
 ```
 
-Requires **Go 1.27.4+**.
+Requires **Go 1.27.5+**.
 
 ## Layout
 
