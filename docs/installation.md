@@ -16,11 +16,11 @@ This creates:
 ## Install with Helm
 
 Every release publishes the chart to quay.io as an OCI artifact, versioned in
-lockstep with the operator — chart `1.2.3` deploys image `v1.2.3`:
+lockstep with the operator — chart `1.2.4` deploys image `v1.2.4`:
 
 ```bash
 helm install tls-compliance-operator \
-  oci://quay.io/bapalm/charts/tls-compliance-operator --version 1.2.3 \
+  oci://quay.io/bapalm/charts/tls-compliance-operator --version 1.2.4 \
   --namespace tls-compliance-operator-system --create-namespace
 ```
 

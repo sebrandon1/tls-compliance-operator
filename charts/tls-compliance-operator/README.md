@@ -32,11 +32,11 @@ the comma: `--set-string 'config.includeNamespaces=production\,staging'`.
 ## Install from the registry
 
 Every release publishes the chart to quay.io as an OCI artifact, versioned in
-lockstep with the operator (chart `1.2.3` deploys image `v1.2.3`):
+lockstep with the operator (chart `1.2.4` deploys image `v1.2.4`):
 
 ```bash
 helm install tls-compliance-operator \
-  oci://quay.io/bapalm/charts/tls-compliance-operator --version 1.2.3 \
+  oci://quay.io/bapalm/charts/tls-compliance-operator --version 1.2.4 \
   --namespace tls-compliance-operator-system --create-namespace
 ```
 
@@ -116,6 +116,6 @@ make check-helm-crds  # fail when crds/ drifts from config/crd/bases
 make helm-package     # dist/tls-compliance-operator-<version>.tgz
 ```
 
-`make helm-package HELM_CHART_VERSION=1.2.3 HELM_APP_VERSION=v1.2.3` is what the
+`make helm-package HELM_CHART_VERSION=1.2.4 HELM_APP_VERSION=v1.2.4` is what the
 release workflow runs; without the overrides the versions come from
 `Chart.yaml`.

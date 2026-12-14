@@ -2,7 +2,7 @@
 IMG ?= quay.io/bapalm/tls-compliance-operator:latest
 
 # OLM bundle metadata
-BUNDLE_VERSION ?= 1.2.3
+BUNDLE_VERSION ?= 1.2.4
 BUNDLE_IMAGE ?= quay.io/bapalm/tls-compliance-operator:v$(BUNDLE_VERSION)
 BUNDLE_PACKAGE ?= tls-compliance-operator
 BUNDLE_CHANNELS ?= stable
@@ -278,8 +278,8 @@ KUBECTL ?= kubectl
 KIND ?= kind
 HELM ?= helm
 HELM_RELEASE ?= tls-compliance-operator
-# Override when packaging a release, e.g. HELM_CHART_VERSION=1.2.3
-# HELM_APP_VERSION=v1.2.3. Empty keeps the values in Chart.yaml.
+# Override when packaging a release, e.g. HELM_CHART_VERSION=1.2.4
+# HELM_APP_VERSION=v1.2.4. Empty keeps the values in Chart.yaml.
 HELM_CHART_VERSION ?=
 HELM_APP_VERSION ?=
 HELM_PACKAGE_FLAGS ?= $(if $(HELM_CHART_VERSION),--version $(HELM_CHART_VERSION)) $(if $(HELM_APP_VERSION),--app-version $(HELM_APP_VERSION))
