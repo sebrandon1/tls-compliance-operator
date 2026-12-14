@@ -43,7 +43,7 @@ jobs:
           key: controller-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
 
       - name: Setup Helm
-        uses: Azure/setup-helm@v4
+        uses: Azure/setup-helm@v5
         with:
           version: v3.16.4
 
