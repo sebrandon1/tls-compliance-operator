@@ -9,6 +9,8 @@ ExternalName/NodePort/LoadBalancer, Ingresses, OpenShift Routes, Gateway API
 resources, Pods, and `TLSComplianceTarget` CRs) and probes TLS versions,
 ciphers, certificates, and post-quantum (ML-KEM) readiness. Results are stored
 as `TLSComplianceReport` CRs, Kubernetes events, and Prometheus metrics.
+An optional cluster-scoped `TLSSecurityProfile` CR (selected with
+`--custom-profile`) adds a custom profile every endpoint is graded against.
 
 Compliance statuses and scan flow are documented in
 [docs/architecture.md](docs/architecture.md). PQC readiness levels, PQ group
@@ -74,7 +76,7 @@ Requires **Go 1.27.5+**.
 | `plugins/tlsreport.yaml` | Krew manifest (SHA-pinned copy also uploaded on each release) |
 | `hack/package-plugin.sh` | Pack plugin binary + LICENSE into a Krew tar.gz |
 | `charts/tls-compliance-operator/` | Helm chart (CRDs generated into `crds/`) |
-| `api/v1alpha1/` | CRD types (`TLSComplianceReport`, `TLSComplianceTarget`) |
+| `api/v1alpha1/` | CRD types (`TLSComplianceReport`, `TLSComplianceTarget`, `TLSSecurityProfile`) |
 | `internal/controller/` | Watches, periodic scan, cleanup, circuit breaker |
 | `pkg/tlscheck/` | TLS probing (`crypto/tls`, rate-limited) |
 | `pkg/endpoint/` | Endpoint extraction from K8s resources |

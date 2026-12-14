@@ -241,6 +241,7 @@ delivery is counted in `tls_compliance_notifications_total{result}`.
 | `--profile-refresh-interval` | `TLS_COMPLIANCE_PROFILE_REFRESH_INTERVAL` | duration | `5m` | How often to re-fetch OpenShift TLS security profile configuration (APIServer, IngressController, KubeletConfig). Only used when running on OpenShift. Ignored on vanilla Kubernetes. Must be greater than `0`; zero or negative values are rejected at startup. |
 | `--tls-profile-type` | `TLS_COMPLIANCE_TLS_PROFILE_TYPE` | string | `""` | Force a built-in TLS security profile (`Old`, `Intermediate`, `Modern`) for every component and skip reading OpenShift config. Fails fast on any other value. See [HyperShift](#hypershift). |
 | `--custom-profile` | `TLS_COMPLIANCE_CUSTOM_PROFILE` | string | `""` | Name of a `TLSSecurityProfile` CR to evaluate every endpoint against, in addition to the component profiles. See [Custom TLS Profiles](#custom-tls-profiles). |
+| `--policy-configmap` | `TLS_COMPLIANCE_POLICY_CONFIGMAP` | string | `""` | `namespace/name` of a ConfigMap holding a `policy.yaml` that maps endpoints to a component profile and marks exemptions. Validated at startup. See [Component policy](#component-policy). |
 
 ### Custom TLS Profiles
 
@@ -281,8 +282,6 @@ kubectl get tlscompliancereport <name> -o jsonpath='{.status.customProfileCompli
 profile's minimum. The profile is read once at startup, so a change to the CR
 requires an operator restart. The built-in component profiles continue to be
 evaluated independently. The operator needs `get` on `tlssecurityprofiles`.
-
-| `--policy-configmap` | `TLS_COMPLIANCE_POLICY_CONFIGMAP` | string | `""` | `namespace/name` of a ConfigMap holding a `policy.yaml` that maps endpoints to a component profile and marks exemptions. Validated at startup. See [Component policy](#component-policy). |
 
 ### HyperShift
 
