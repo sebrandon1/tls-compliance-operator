@@ -324,6 +324,30 @@ func TestRecordCipherGrade_UnknownGradePublishesNoSeries(t *testing.T) {
 	}
 }
 
+func TestDeleteCertificateMetrics(t *testing.T) {
+	const host = "cert.example.test"
+	for _, port := range []string{"443", "8443"} {
+		RecordCertExpiry(host, port, 7)
+		RecordCertificateTrust(host, port, true)
+		t.Cleanup(func() { DeleteEndpointMetrics(host, port) })
+	}
+
+	DeleteCertificateMetrics(host, "443")
+
+	// DeleteLabelValues reports whether the series existed without recreating it.
+	for name, vec := range map[string]*prometheus.GaugeVec{
+		"expiry": CertificateExpiryDays,
+		"trust":  CertificateChainTrusted,
+	} {
+		if vec.DeleteLabelValues(host, "443") {
+			t.Errorf("%s series still present on port 443", name)
+		}
+		if !vec.DeleteLabelValues(host, "8443") {
+			t.Errorf("%s series missing on port 8443", name)
+		}
+	}
+}
+
 func TestDeleteEndpointMetrics(t *testing.T) {
 	RecordCertExpiry("del-host", "8443", 90)
 	RecordForwardSecrecy("del-host", "8443", true)

@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -6032,14 +6033,17 @@ func TestGetNodeAddresses_ExpiredListError(t *testing.T) {
 }
 
 // hasEndpointSeries reports whether any registered metric currently carries a
-// series for the given host:port labels.
-func hasEndpointSeries(t *testing.T, host, port string) bool {
+// series for the given host:port labels, optionally restricted to named metrics.
+func hasEndpointSeries(t *testing.T, host, port string, names ...string) bool {
 	t.Helper()
 	families, err := crmetrics.Registry.Gather()
 	if err != nil {
 		t.Fatalf("gather metrics: %v", err)
 	}
 	for _, family := range families {
+		if len(names) > 0 && !slices.Contains(names, family.GetName()) {
+			continue
+		}
 		for _, m := range family.GetMetric() {
 			labels := make(map[string]string, len(m.GetLabel()))
 			for _, lp := range m.GetLabel() {
@@ -6051,6 +6055,42 @@ func hasEndpointSeries(t *testing.T, host, port string) bool {
 		}
 	}
 	return false
+}
+
+func TestRecordCheckMetricsCertificateDisappears(t *testing.T) {
+	// Reports in different namespaces share a series when host and port match.
+	const host = "rescan.example.test"
+	t.Cleanup(func() { metrics.DeleteEndpointMetrics(host, "443") })
+
+	r := &EndpointReconciler{
+		Client:             fake.NewClientBuilder().WithScheme(newTestScheme()).Build(),
+		MetricsPerEndpoint: true,
+	}
+	trusted := false
+	result := &tlscheck.TLSCheckResult{
+		Certificate:   &tlscheck.CertificateDetails{DaysUntilExpiry: -1, Trusted: &trusted},
+		SupportsTLS13: true,
+	}
+	record := func() {
+		r.recordCheckMetrics(t.Context(), "report", host, 443, result, &checkOutcome{})
+	}
+	check := func(name string, want bool) {
+		t.Helper()
+		if got := hasEndpointSeries(t, host, "443", metrics.MetricsNamespace+"_"+name); got != want {
+			t.Errorf("%s present = %t, want %t", name, got, want)
+		}
+	}
+
+	record()
+	check("certificate_expiry_days", true)
+	check("certificate_chain_trusted", true)
+	check("version_support", true)
+
+	result.Certificate = nil
+	record()
+	check("certificate_expiry_days", false)
+	check("certificate_chain_trusted", false)
+	check("version_support", true)
 }
 
 func TestHandleReportDeleted_RemovesEndpointMetrics(t *testing.T) {
