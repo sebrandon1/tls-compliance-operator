@@ -104,6 +104,20 @@ are pruned. View the trail with `kubectl tlsreport describe <name>`.
 | **Pending** | Not yet checked |
 | **Unknown** | Status could not be determined |
 
+### Condition contract
+
+The order of `status.conditions` on a new report is part of the observable API.
+`TLSCompliant` comes first. If the check returned a certificate, `CertificateValid`
+follows, then `CertificateTrusted` if a trust verdict is available, even when
+the verdict is false. `CertificateKeyStrength` and `PQCCompliant` always follow
+in that order. A policy result adds `PQCPolicyCompliant`, and a configured
+profile fetcher adds `TLSProfileCompliant` last.
+
+Look up conditions by type. Later checks update existing entries in place and
+append new ones, so their positions can differ from those on a new report.
+If you change the set or order, update `internal/controller/conditions_test.go`
+and document the change in the release notes.
+
 ### Certificate Key Strength
 
 Key strength is reported separately from `ComplianceStatus` and does not change
