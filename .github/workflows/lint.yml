@@ -29,14 +29,6 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Cache golangci-lint
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/golangci-lint
-            bin/golangci-lint*
-          key: golangci-lint-${{ runner.os }}-${{ hashFiles('Makefile', 'go.mod', '.golangci.yml') }}
-
       - name: Cache bundle tooling
         uses: actions/cache@v6
         with:
@@ -45,8 +37,20 @@ jobs:
             bin/kustomize*
           key: bundle-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile') }}
 
+      # The Makefile is the one place the version lives (golangci-lint-update.yml
+      # bumps it there), so CI lints with the same version as `make lint`.
+      - name: Read the golangci-lint version from the Makefile
+        id: golangci
+        run: echo "version=$(sed -n 's/^GOLANGCI_LINT_VERSION ?= //p' Makefile)" >> "$GITHUB_OUTPUT"
+
+      # The action downloads the release binary and keeps a rolling lint cache
+      # that survives go.mod changes. The old actions/cache key hashed go.mod
+      # with no restore-keys, so it missed on every Dependabot bump and make
+      # lint compiled golangci-lint and linted cold each run.
       - name: Run linter
-        run: make lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.golangci.outputs.version }}
 
       - name: Check generated files are up to date
         run: |
