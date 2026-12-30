@@ -25,6 +25,8 @@ jobs:
 
       - name: Get latest golangci-lint version
         id: golangci_lint
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # Function to get version with retries
           get_version() {
@@ -34,9 +36,10 @@ jobs:
             for ((i=1; i<=retries; i++)); do
               echo "Attempt $i to fetch golangci-lint version..." >&2
 
-              response=$(curl -s --max-time 30 https://api.github.com/repos/golangci/golangci-lint/releases/latest)
-
-              if [ $? -eq 0 ] && [ -n "$response" ]; then
+              # Authenticated: runners share IPs, so the anonymous rate limit is easily exhausted
+              if response=$(curl -sS --fail-with-body --max-time 30 \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                https://api.github.com/repos/golangci/golangci-lint/releases/latest) && [ -n "$response" ]; then
                 version=$(echo "$response" | jq -r '.tag_name // empty')
 
                 if [ -n "$version" ] && [ "$version" != "null" ] && [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -47,7 +50,7 @@ jobs:
                   echo "Invalid version format: '$version'" >&2
                 fi
               else
-                echo "API call failed or returned empty response" >&2
+                echo "API call failed or returned empty response: $(echo "$response" | jq -r '.message // empty' 2>/dev/null)" >&2
               fi
 
               if [ $i -lt $retries ]; then
