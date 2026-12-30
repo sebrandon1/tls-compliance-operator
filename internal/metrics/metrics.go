@@ -644,11 +644,16 @@ func RecordCleanupCycleCompleted() {
 	CleanupCycleLastCompletedTimestamp.SetToCurrentTime()
 }
 
+// DeleteCertificateMetrics removes the expiry and trust series for a host and port.
+func DeleteCertificateMetrics(host, port string) {
+	CertificateExpiryDays.DeleteLabelValues(host, port)
+	CertificateChainTrusted.DeleteLabelValues(host, port)
+}
+
 // DeleteEndpointMetrics removes all per-endpoint metric label sets for a host:port
 // to prevent stale time series from accumulating.
 func DeleteEndpointMetrics(host, port string) {
-	CertificateExpiryDays.DeleteLabelValues(host, port)
-	CertificateChainTrusted.DeleteLabelValues(host, port)
+	DeleteCertificateMetrics(host, port)
 	ForwardSecrecy.DeleteLabelValues(host, port)
 	for _, version := range []string{"ssl3.0", "1.0", "1.1", "1.2", "1.3"} {
 		VersionSupport.DeleteLabelValues(host, port, version)

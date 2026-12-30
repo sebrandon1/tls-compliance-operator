@@ -108,6 +108,8 @@ func (r *EndpointReconciler) recordCheckMetrics(ctx context.Context, crName, hos
 			if result.Certificate.Trusted != nil {
 				metrics.RecordCertificateTrust(host, portStr, *result.Certificate.Trusted)
 			}
+		} else {
+			metrics.DeleteCertificateMetrics(host, portStr)
 		}
 	}
 
