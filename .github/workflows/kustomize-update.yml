@@ -25,6 +25,8 @@ jobs:
 
       - name: Get latest Kustomize version
         id: kustomize
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # Function to get version with retries
           get_version() {
@@ -34,9 +36,10 @@ jobs:
             for ((i=1; i<=retries; i++)); do
               echo "Attempt $i to fetch Kustomize version..." >&2
 
-              response=$(curl -s --max-time 30 https://api.github.com/repos/kubernetes-sigs/kustomize/releases)
-
-              if [ $? -eq 0 ] && [ -n "$response" ]; then
+              # Authenticated: runners share IPs, so the anonymous rate limit is easily exhausted
+              if response=$(curl -sS --fail-with-body --max-time 30 \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                https://api.github.com/repos/kubernetes-sigs/kustomize/releases) && [ -n "$response" ]; then
                 # Filter for kustomize releases (not kyaml, api, or cmd/config)
                 version=$(echo "$response" | jq -r '[.[] | select(.tag_name | startswith("kustomize/"))][0].tag_name // empty' | sed 's|kustomize/||')
 
@@ -48,7 +51,7 @@ jobs:
                   echo "Invalid version format: '$version'" >&2
                 fi
               else
-                echo "API call failed or returned empty response" >&2
+                echo "API call failed or returned empty response: $(echo "$response" | jq -r '.message // empty' 2>/dev/null)" >&2
               fi
 
               if [ $i -lt $retries ]; then
