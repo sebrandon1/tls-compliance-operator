@@ -128,7 +128,7 @@ jobs:
 
       - name: Create OpenShift cluster
         if: ${{ env.SKIP_OCP != 'true' }}
-        uses: palmsoftware/quick-ocp@v1.1.2
+        uses: palmsoftware/quick-ocp@v1.1.3
         with:
           ocpPullSecret: $OCP_PULL_SECRET
           bundleCache: true
