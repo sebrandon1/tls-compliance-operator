@@ -48,7 +48,7 @@ jobs:
       # with no restore-keys, so it missed on every Dependabot bump and make
       # lint compiled golangci-lint and linted cold each run.
       - name: Run linter
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: ${{ steps.golangci.outputs.version }}
 
